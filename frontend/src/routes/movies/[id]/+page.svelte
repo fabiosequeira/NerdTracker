@@ -1,67 +1,27 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { tick } from "svelte";
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
-  import { tmdb, onImgError } from "$lib/img";
+  import Tabs from "$lib/components/Tabs.svelte";
+  import DetailMissing from "$lib/components/DetailMissing.svelte";
+  import Lightbox from "$lib/components/Lightbox.svelte";
   import YouTubeEmbed from "$lib/components/YouTubeEmbed.svelte";
+  import { tmdb, onImgError } from "$lib/img";
+  import { formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
 
   export let data: any;
-  let movie: any = null;
   $: movie = data.item;
-  let activeTab: "Details" | "Screenshots" | "Videos" = "Details";
+  let activeTab = "Details";
 
-  let tabRefs: (HTMLButtonElement | null)[] = [];
-  let underlineStyle = "";
 
-  function setActive(tab: typeof activeTab, index: number) {
-    activeTab = tab;
-    updateUnderline(index);
-  }
-
-  function updateUnderline(index = tabRefs.findIndex(t => t?.classList.contains('selected'))) {
-    if (tabRefs[index]) {
-      const tab = tabRefs[index];
-      underlineStyle = `width: ${tab.offsetWidth}px; transform: translateX(${tab.offsetLeft}px);`;
-    }
-  }
-
-  // --- Lightbox state ---
   let showLightbox = false;
   let currentIndex = 0;
-
-  function openLightbox(index: number) {
-    currentIndex = index;
-    showLightbox = true;
-  }
-
-  function closeLightbox() {
-    showLightbox = false;
-  }
-
-  function prevImage() {
-    currentIndex = (currentIndex - 1 + movie.images.length) % movie.images.length;
-  }
-
-  function nextImage() {
-    currentIndex = (currentIndex + 1) % movie.images.length;
-  }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (!showLightbox) return;
-    if (e.key === "Escape") closeLightbox();
-    if (e.key === "ArrowLeft") prevImage();
-    if (e.key === "ArrowRight") nextImage();
-  }
-
-  onMount(() => {
-    tick().then(() => updateUnderline());
-    window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
-  });
+  const openLightbox = (i: number) => { currentIndex = i; showLightbox = true; };
+  const closeLightbox = () => (showLightbox = false);
 </script>
 
 <!-- Particle background -->
   <ParticleBackground />
+
+<svelte:head><title>{movie ? pageTitle(movie.title, movie.year) : "Not found · NerdTracker"}</title></svelte:head>
 
 {#if movie}
 <main class="min-h-screen bg-gray-900 text-gray-100">
@@ -99,37 +59,20 @@
 <div class="flex flex-col lg:flex-row px-6 md:px-12 mt-[5rem] md:mt-[7rem] gap-10">
   <div class="flex-1 space-y-6">
 
-<!-- Tabs -->
-    <div class="bg-gray-900 flex gap-4 mb-6 border-b border-gray-700 relative py-2">
-      {#each (["Details", "Screenshots", "Videos"] as ("Details" | "Screenshots" | "Videos")[]) as tab, i}
-        <button
-          bind:this={tabRefs[i]}
-          class="px-4 py-2 font-semibold rounded-md text-gray-200 hover:text-white transition-colors duration-200"
-          class:selected={activeTab === tab}
-          on:click={() => setActive(tab, i)}
-        >
-          {tab}
-        </button>
-      {/each}
+<Tabs tabs={["Details", "Screenshots", "Videos"]} bind:active={activeTab} label="movie sections" />
 
-      <!-- Sliding underline -->
-      <div
-        class="absolute bottom-0 h-1 bg-blue-500 transition-all duration-300 rounded-full"
-        style={underlineStyle}
-      ></div>
-    </div>
 
     <!-- Tab content -->
     <div class="mt-2"></div>
       {#if activeTab === "Details"}
       <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
-        <h1 class="text-2xl md:text-3xl font-bold">{movie.title} <span class="text-gray-400 text-lg md:text-xl">({movie.year ?? "-"})</span></h1>
-        <p class="text-gray-300">{movie.overview ?? "-"}</p>
+        <h1 class="text-2xl md:text-3xl font-bold">{movie.title} {#if movie.year}<span class="text-gray-400 text-lg md:text-xl">({movie.year})</span>{/if}</h1>
+        <p class="text-gray-300">{movie.overview || "-"}</p>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
-        <p><strong>Genres:</strong> {movie.genres?.join(", ") ?? "-"}</p>
-        <p><strong>Rating:</strong> {movie.rating ?? "-"} ({movie.rating_count ?? 0} votes)</p>
-        <p><strong>Runtime:</strong> {movie.runtime ?? "-"} min</p>
-        <p><strong>Popularity:</strong> {movie.popularity ?? "-"}</p>
+        <p><strong>Genres:</strong> {listOrDash(movie.genres)}</p>
+        <p><strong>Rating:</strong> {ratingLine(movie.rating, movie.rating_count)}</p>
+        <p><strong>Runtime:</strong> {movie.runtime ? `${movie.runtime} min` : "-"}</p>
+        <p><strong>Popularity:</strong> {formatScore(movie.popularity)}</p>
         <p><strong>Adult:</strong> {movie.adult ? "Yes" : "No"}</p>
         <p><strong>IMDb:</strong> {movie.imdb_id ?? "-"}</p>
         <p><strong>TMDb:</strong> {movie.tmdb_id ?? "-"}</p>
@@ -143,10 +86,9 @@
         {#each movie.images.slice(0,12) as img, i}
           <button
             type="button"
-            class="p-0 bg-transparent border-none rounded-lg shadow-lg transform transition-transform duration-300 hover:scale-105 hover:-rotate-1 cursor-pointer focus:outline-none"
+            class="p-0 bg-transparent border-none rounded-lg shadow-lg transform transition-transform duration-300 hover:scale-105 hover:-rotate-1 cursor-pointer"
             aria-label="Open screenshot from {movie.title}"
             on:click={() => openLightbox(i)}
-            on:keydown={(e) => { if (e.key === "Enter" || e.key === " ") openLightbox(i); }}
           >
             <img loading="lazy" decoding="async" on:error={(e) => onImgError(e, img)} src={tmdb(img, "w500")}
               alt="Screenshot from {movie.title}"
@@ -161,12 +103,7 @@
 
       <!-- Lightbox -->
       {#if showLightbox}
-        <div class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-50">
-          <button class="absolute top-6 right-6 text-white text-3xl" on:click={closeLightbox}>×</button>
-          <button class="absolute left-4 text-white text-4xl" on:click={prevImage}>‹</button>
-          <img src={movie.images[currentIndex]} alt="Screenshot" class="max-h-[90vh] max-w-[90vw] rounded-lg shadow-lg" />
-          <button class="absolute right-4 text-white text-4xl" on:click={nextImage}>›</button>
-        </div>
+        <Lightbox images={movie.images} bind:index={currentIndex} alt="Screenshot from {movie.title}" on:close={closeLightbox} />
       {/if}
       {/if}
 
@@ -186,20 +123,9 @@
     </div>
   </div>
 </main>
+{:else}
+<main class="relative z-10 min-h-screen">
+  <DetailMissing label="movie" />
+</main>
 {/if}
 
-<style>
-  button.selected {
-    color: white;
-    font-weight: bold;
-  }
-
-  @keyframes fadeIn {
-    0% {opacity: 0; transform: translateY(20px);}
-    100% {opacity: 1; transform: translateY(0);}
-  }
-
-  .animate-fadeIn {
-    animation: fadeIn 0.5s ease forwards;
-  }
-</style>

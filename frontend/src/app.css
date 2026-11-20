@@ -1,1 +1,47 @@
 @import 'tailwindcss';
+
+/* Native controls (date picker, select, scrollbars) follow the dark theme. */
+:root {
+	color-scheme: dark;
+}
+
+html,
+body {
+	background-color: var(--color-gray-900);
+}
+
+@layer base {
+	/* Tailwind 4 buttons default to the arrow cursor. */
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']) {
+		cursor: pointer;
+	}
+
+	/* One consistent keyboard focus ring (inputs keep their own `focus:ring`). */
+	:focus-visible {
+		outline: 2px solid var(--color-blue-400);
+		outline-offset: 2px;
+	}
+}
+
+/* Tab panels fade in (previously copy-pasted into every detail page). */
+@keyframes fadeIn {
+	0% {
+		opacity: 0;
+		transform: translateY(20px);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.animate-fadeIn {
+	animation: fadeIn 0.5s ease forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.animate-fadeIn {
+		animation: none;
+	}
+}

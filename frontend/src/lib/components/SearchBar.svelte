@@ -1,12 +1,20 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, tick } from "svelte";
   import { API_BASE, getCachedList } from "$lib/api";
+  import { toast } from "$lib/toast";
+  import { tmdb, onImgError } from "$lib/img";
   import { ASIN_LIKE, ISBN_LIKE, formatRuntime, peopleLine } from "$lib/media";
   const dispatch = createEventDispatcher();
 
   let query = "";
   let results: any[] = [];
   let loading = false;
+  let open = true; // dropdown visibility (Esc / click outside hide it without losing the results)
+  let adding = false; // blocks double-adds while a request is in flight
+  let searchedQuery = ""; // the query the current results belong to
+  let searchFailed = false;
+  let root: HTMLDivElement;
+  let listEl: HTMLUListElement;
 
   let highlightedIndex = -1; // for keyboard navigation
   let inputEl: HTMLInputElement;
@@ -58,6 +66,7 @@
       if (currentController) currentController.abort();
       loading = false;
       results = [];
+      searchedQuery = "";
       highlightedIndex = -1;
       return;
     }
@@ -65,6 +74,8 @@
     const cached = cache.get(q);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
       results = cached.data;
+      searchedQuery = q;
+      searchFailed = false;
       highlightedIndex = -1;
       return;
     }
@@ -82,6 +93,7 @@
     const collected: any[] = [];
     const issues = new Set<string>();
     providerIssues = [];
+    searchFailed = false;
     let allOk = true;
 
     // Each source reports as soon as it answers, so fast ones show up immediately instead of
@@ -114,10 +126,13 @@
 
     if (signal.aborted) return; // superseded by a newer query
     if (allOk) cache.set(q, { timestamp: Date.now(), data: results });
+    searchFailed = !allOk && collected.length === 0;
+    searchedQuery = q;
     loading = false;
   }
 
   function searchAll() {
+    open = true;
     if (debounceTimeout) clearTimeout(debounceTimeout);
     debounceTimeout = setTimeout(() => {
       searchAllInternal(query);
@@ -126,7 +141,7 @@
 
   async function addItem(item: any) {
     const endpoint = ENDPOINT_FOR_TYPE[item.type];
-    if (!endpoint) return;
+    if (!endpoint || adding) return;
 
     // check the library the home page already loaded (per type) before sending a request
     const idField = ID_FIELD_FOR_TYPE[item.type];
@@ -137,10 +152,11 @@
           (item.identifiers?.asin && e.asin === item.identifiers.asin))
       : library?.some((existing) => existing[idField] === item.id);
     if (alreadyThere) {
-      alert(`${item.type} "${item.title}" is already in your library ✅`);
+      toast(`“${item.title}” is already in your library`, "info");
       return;
     }
 
+    adding = true;
     try {
       let res;
 
@@ -152,7 +168,7 @@
           body: JSON.stringify({ identifiers: item.identifiers })
         });
         if (res.status === 409) {
-          alert(`${item.type} "${item.title}" is already in your library ✅`);
+          toast(`“${item.title}” is already in your library`, "info");
           return;
         }
       } else if (item.type === "Game") {
@@ -171,13 +187,13 @@
         console.error("Error adding item:", errText);
         let reason = "";
         if (isCatalog(item.type)) {
-          try { const d = JSON.parse(errText).detail; reason = typeof d === "string" ? `\n${d}` : ""; } catch { /* not JSON */ }
+          try { const d = JSON.parse(errText).detail; reason = typeof d === "string" ? ` ${d}` : ""; } catch { /* not JSON */ }
         }
-        alert(`Failed to add item ❌${reason}`);
+        toast(`Couldn't add “${item.title}”.${reason}`, "error");
         return;
       }
 
-      alert(`${item.type} "${item.title}" added ✅`);
+      toast(`Added “${item.title}” to your library`, "success");
       query = "";
       results = [];
       highlightedIndex = -1;
@@ -186,68 +202,98 @@
 
     } catch (err) {
       console.error("Add failed:", err);
-      alert("Failed to add item ❌");
+      toast(`Couldn't add “${item.title}”. Check your connection and try again.`, "error");
+    } finally {
+      adding = false;
     }
   }
 
   function handleKeydown(e: KeyboardEvent) {
     if (!results.length) return;
+    if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) open = true;
 
     if (e.key === "ArrowDown") {
       highlightedIndex = (highlightedIndex + 1) % results.length;
       e.preventDefault();
+      keepHighlightVisible();
     }
     if (e.key === "ArrowUp") {
       highlightedIndex = (highlightedIndex - 1 + results.length) % results.length;
       e.preventDefault();
+      keepHighlightVisible();
     }
     if (e.key === "Enter") {
       if (highlightedIndex >= 0) addItem(results[highlightedIndex]);
       e.preventDefault();
     }
     if (e.key === "Escape") {
-      results = [];
+      open = false;
       highlightedIndex = -1;
     }
   }
+
+  // arrow-key navigation scrolls the highlighted row into view inside the dropdown
+  function keepHighlightVisible() {
+    tick().then(() => listEl?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function onWindowClick(e: MouseEvent) {
+    if (root && !root.contains(e.target as Node)) open = false;
+  }
+
+  const TYPE_ICON: Record<string, string> = {
+    Movie: "🎬", Show: "📺", Anime: "🍥", Game: "🎮", Comic: "💥", Manga: "📕", Book: "📖", Audiobook: "🎧"
+  };
 </script>
 
-<div class="relative w-full max-w-md mx-auto z-50">
+<svelte:window on:click={onWindowClick} />
+
+<div bind:this={root} class="relative w-full max-w-md mx-auto z-50">
   <input
     bind:this={inputEl}
     type="text"
     bind:value={query}
     on:input={searchAll}
     on:keydown={handleKeydown}
-    placeholder="Search movies, shows, anime, games, comics, books, audiobooks or an ISBN..."
+    on:focus={() => (open = true)}
+    aria-label="Search to add to your library"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder="Search to add movies, games, books, anime…"
     class="w-full border border-gray-700 rounded-lg p-2 bg-gray-800 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400"
   />
 
-  {#if loading && results.length === 0}
-    <div class="absolute bg-gray-800 border border-gray-700 w-full mt-1 p-2 text-gray-400 z-50">Loading...</div>
+  {#if open && loading && results.length === 0}
+    <div class="absolute bg-gray-800 border border-gray-700 rounded-lg shadow-lg w-full mt-1 p-3 text-left text-gray-400 z-50" role="status">Searching…</div>
+  {:else if open && !loading && query.length >= 2 && results.length === 0 && searchedQuery === query}
+    <div class="absolute bg-gray-800 border border-gray-700 rounded-lg shadow-lg w-full mt-1 p-3 text-left text-gray-400 z-50" role="status">
+      {searchFailed ? "Search is unavailable right now. Try again in a moment." : `No results for “${query}”.`}
+    </div>
   {/if}
 
-  {#if results.length > 0}
-  <ul class="absolute bg-gray-800 border border-gray-700 w-full mt-1 rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
+  {#if open && results.length > 0}
+  <ul bind:this={listEl} class="absolute bg-gray-800 border border-gray-700 w-full mt-1 rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
     {#each results as item, i}
       <li>
         <button
           type="button"
-          class="flex items-center gap-3 w-full text-left p-2 cursor-pointer rounded
+          data-active={i === highlightedIndex}
+          disabled={adding}
+          class="flex items-center gap-3 w-full text-left p-2 cursor-pointer rounded disabled:opacity-60 disabled:cursor-wait
             {i === highlightedIndex ? 'bg-gray-700' : ''} hover:bg-gray-700"
           on:click={() => addItem(item)}
         >
           {#if item.poster}
-            <img src={item.poster} alt={item.title} width="40" height="56" loading="lazy" decoding="async" class="w-10 h-14 object-cover rounded" />
-          {:else if isCatalog(item.type)}
-            <div class="w-10 h-14 shrink-0 rounded bg-gray-700 flex items-center justify-center" aria-hidden="true">{item.type === 'Audiobook' ? '🎧' : '📖'}</div>
+            <img src={tmdb(item.poster, "w92")} on:error={(e) => onImgError(e, item.poster)} alt="" width="40" height="56" loading="lazy" decoding="async" class="w-10 h-14 shrink-0 object-cover rounded bg-gray-700" />
+          {:else}
+            <div class="w-10 h-14 shrink-0 rounded bg-gray-700 flex items-center justify-center" aria-hidden="true">{TYPE_ICON[item.type] ?? "📁"}</div>
           {/if}
 
           <div class="min-w-0">
             <span class="font-medium text-gray-100">{item.title}</span>
 
             <span class="text-sm text-gray-400">
-              {item.year ? `(${item.year})` : ""} • {item.type}
+              {item.type}{item.year ? ` · ${item.year}` : ""}
             </span>
 
             {#if isCatalog(item.type)}

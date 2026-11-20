@@ -1,68 +1,32 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { tick } from "svelte";
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
+  import Tabs from "$lib/components/Tabs.svelte";
+  import DetailMissing from "$lib/components/DetailMissing.svelte";
+  import Lightbox from "$lib/components/Lightbox.svelte";
   import { igdb, onImgError } from "$lib/img";
+  import { formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
 
   export let data: any;
-  let game: any = null;
   $: game = data.item;
-  let activeTab: "Details" | "Storyline" | "Extras" | "Trophies" | "Screenshots" | "Artworks" | "Videos" = "Details";
+  let activeTab = "Details";
 
-  let tabRefs: (HTMLButtonElement | null)[] = [];
-  let underlineStyle = "";
-
-  function setActive(tab: typeof activeTab, index: number) {
-    activeTab = tab;
-    updateUnderline(index);
-  }
-
-  function updateUnderline(index = tabRefs.findIndex(t => t?.classList.contains("selected"))) {
-    if (tabRefs[index]) {
-      const tab = tabRefs[index];
-      underlineStyle = `width: ${tab.offsetWidth}px; transform: translateX(${tab.offsetLeft}px);`;
-    }
-  }
-
-  // --- Lightbox state ---
   let showLightbox = false;
   let currentIndex = 0;
   let lightboxImages: string[] = [];
+  const openLightbox = (images: string[], i: number) => { lightboxImages = images; currentIndex = i; showLightbox = true; };
+  const closeLightbox = () => (showLightbox = false);
 
-  function openLightbox(images: string[], index: number) {
-    lightboxImages = images;
-    currentIndex = index;
-    showLightbox = true;
-  }
+  $: extras = [
+    ["DLCs", game?.dlcs], ["Expansions", game?.expansions], ["Remakes", game?.remakes],
+    ["Remasters", game?.remasters], ["Bundles", game?.bundles]
+  ].filter(([, list]) => list?.length) as [string, string[]][];
 
-  function closeLightbox() {
-    showLightbox = false;
-  }
-
-  function prevImage() {
-    currentIndex = (currentIndex - 1 + lightboxImages.length) % lightboxImages.length;
-  }
-
-  function nextImage() {
-    currentIndex = (currentIndex + 1) % lightboxImages.length;
-  }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (!showLightbox) return;
-    if (e.key === "Escape") closeLightbox();
-    if (e.key === "ArrowLeft") prevImage();
-    if (e.key === "ArrowRight") nextImage();
-  }
-
-  onMount(() => {
-    tick().then(() => updateUnderline());
-    window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
-  });
 </script>
 
 <!-- Particle background -->
   <ParticleBackground />
+
+<svelte:head><title>{game ? pageTitle(game.title, game.year) : "Not found · NerdTracker"}</title></svelte:head>
 
 {#if game}
 <main class="min-h-screen bg-gray-900 text-gray-100">
@@ -88,7 +52,10 @@
     <!-- Cover -->
     {#if game.cover}
       <img
-        src={game.cover}
+        src={igdb(game.cover, "t_cover_big")}
+        on:error={(e) => onImgError(e, game.cover)}
+        decoding="async"
+        fetchpriority="high"
         alt={game.title}
         class="absolute left-6 bottom-[-4rem] md:bottom-[-6rem] w-44 md:w-56 rounded-lg shadow-2xl border-4 border-gray-900 z-20"
       />
@@ -99,39 +66,23 @@
   <div class="flex flex-col lg:flex-row px-6 md:px-12 mt-[5rem] md:mt-[7rem] gap-10">
     <div class="flex-1 space-y-6">
 
-      <!-- Tabs -->
-      <div class="bg-gray-900 flex gap-4 mb-6 border-b border-gray-700 relative py-2">
-        {#each (["Details", "Storyline", "Extras", "Trophies", "Screenshots", "Artworks"] as const) as tab, i}
-          <button
-            bind:this={tabRefs[i]}
-            class="px-4 py-2 font-semibold rounded-md text-gray-200 hover:text-white transition-colors duration-200"
-            class:selected={activeTab === tab}
-            on:click={() => setActive(tab, i)}
-          >
-            {tab}
-          </button>
-        {/each}
+      <Tabs tabs={["Details", "Storyline", "Extras", "Trophies", "Screenshots", "Artworks"]} bind:active={activeTab} label="game sections" />
 
-        <div
-          class="absolute bottom-0 h-1 bg-blue-500 transition-all duration-300 rounded-full"
-          style={underlineStyle}
-        ></div>
-      </div>
 
       <!-- Tab content -->
       {#if activeTab === "Details"}
         <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
-          <h1 class="text-2xl md:text-3xl font-bold">{game.title} <span class="text-gray-400 text-lg md:text-xl">({game.year ?? "-"})</span></h1>
-          <p class="text-gray-300">{game.summary ?? "No summary available."}</p>
+          <h1 class="text-2xl md:text-3xl font-bold">{game.title} {#if game.year}<span class="text-gray-400 text-lg md:text-xl">({game.year})</span>{/if}</h1>
+          <p class="text-gray-300">{game.summary || "No summary available."}</p>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4 text-sm">
-            <p><strong>Genres:</strong> {game.genres?.join(", ") ?? "-"}</p>
-            <p><strong>Modes:</strong> {game.game_modes?.join(", ") ?? "-"}</p>
-            <p><strong>Platforms:</strong> {game.platforms?.join(", ") ?? "-"}</p>
-            <p><strong>Rating:</strong> {game.rating ?? "-"} ({game.rating_count ?? 0} votes)</p>
-            <p><strong>Critics:</strong> {game.aggregated_rating ?? "-"} ({game.aggregated_rating_count ?? 0})</p>
-            <p><strong>Companies:</strong> {game.involved_companies?.join(", ") ?? "-"}</p>
-            <p><strong>Collection:</strong> {game.collection ?? "-"}</p>
-            <p><strong>Franchise:</strong> {game.franchise ?? "-"}</p>
+            <p><strong>Genres:</strong> {listOrDash(game.genres)}</p>
+            <p><strong>Modes:</strong> {listOrDash(game.game_modes)}</p>
+            <p><strong>Platforms:</strong> {listOrDash(game.platforms)}</p>
+            <p><strong>Rating:</strong> {ratingLine(game.rating, game.rating_count)}</p>
+            <p><strong>Critics:</strong> {ratingLine(game.aggregated_rating, game.aggregated_rating_count)}</p>
+            <p><strong>Companies:</strong> {listOrDash(game.involved_companies)}</p>
+            <p><strong>Collection:</strong> {game.collection || "-"}</p>
+            <p><strong>Franchise:</strong> {game.franchise || "-"}</p>
           </div>
         </div>
       {/if}
@@ -152,62 +103,16 @@
 <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn space-y-6">
   <h2 class="text-xl font-semibold mb-4">Extras</h2>
 
-  {#if game.dlcs?.length || game.expansions?.length || game.remakes?.length || game.remasters?.length || game.bundles?.length}
+  {#if extras.length}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {#if game.dlcs?.length}
+      {#each extras as [name, list]}
         <div class="bg-gray-700 p-4 rounded-lg shadow-inner">
-          <h3 class="font-semibold mb-2">DLCs</h3>
+          <h3 class="font-semibold mb-2">{name}</h3>
           <ul class="list-disc list-inside max-h-40 overflow-auto text-gray-200 text-sm">
-            {#each game.dlcs as dlc}
-              <li>{dlc}</li>
-            {/each}
+            {#each list as entry}<li>{entry}</li>{/each}
           </ul>
         </div>
-      {/if}
-
-      {#if game.expansions?.length}
-        <div class="bg-gray-700 p-4 rounded-lg shadow-inner">
-          <h3 class="font-semibold mb-2">Expansions</h3>
-          <ul class="list-disc list-inside max-h-40 overflow-auto text-gray-200 text-sm">
-            {#each game.expansions as expansion}
-              <li>{expansion}</li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-
-      {#if game.remakes?.length}
-        <div class="bg-gray-700 p-4 rounded-lg shadow-inner">
-          <h3 class="font-semibold mb-2">Remakes</h3>
-          <ul class="list-disc list-inside max-h-40 overflow-auto text-gray-200 text-sm">
-            {#each game.remakes as remake}
-              <li>{remake}</li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-
-      {#if game.remasters?.length}
-        <div class="bg-gray-700 p-4 rounded-lg shadow-inner">
-          <h3 class="font-semibold mb-2">Remasters</h3>
-          <ul class="list-disc list-inside max-h-40 overflow-auto text-gray-200 text-sm">
-            {#each game.remasters as remaster}
-              <li>{remaster}</li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-
-      {#if game.bundles?.length}
-        <div class="bg-gray-700 p-4 rounded-lg shadow-inner">
-          <h3 class="font-semibold mb-2">Bundles</h3>
-          <ul class="list-disc list-inside max-h-40 overflow-auto text-gray-200 text-sm">
-            {#each game.bundles as bundle}
-              <li>{bundle}</li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
+      {/each}
     </div>
   {:else}
     <p class="text-gray-400">No extras available.</p>
@@ -271,28 +176,12 @@
 
   <!-- Lightbox -->
   {#if showLightbox}
-    <div class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-50">
-      <button class="absolute top-6 right-6 text-white text-3xl" on:click={closeLightbox}>×</button>
-      <button class="absolute left-4 text-white text-4xl" on:click={prevImage}>‹</button>
-      <img src={lightboxImages[currentIndex]} alt="Lightbox" class="max-h-[90vh] max-w-[90vw] rounded-lg shadow-lg" />
-      <button class="absolute right-4 text-white text-4xl" on:click={nextImage}>›</button>
-    </div>
-  {/if}
+        <Lightbox images={lightboxImages} bind:index={currentIndex} alt="Image from {game.title}" on:close={closeLightbox} />
+      {/if}
+</main>
+{:else}
+<main class="relative z-10 min-h-screen">
+  <DetailMissing label="game" />
 </main>
 {/if}
 
-<style>
-  button.selected {
-    color: white;
-    font-weight: bold;
-  }
-
-  @keyframes fadeIn {
-    0% {opacity: 0; transform: translateY(20px);}
-    100% {opacity: 1; transform: translateY(0);}
-  }
-
-  .animate-fadeIn {
-    animation: fadeIn 0.5s ease forwards;
-  }
-</style>

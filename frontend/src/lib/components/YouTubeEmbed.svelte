@@ -13,7 +13,8 @@
 		width="100%"
 		height="100%"
 		src={`https://www.youtube.com/embed/${id}?autoplay=1`}
-		frameborder="0"
+		loading="lazy"
+		class="border-0"
 		allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
 		allowfullscreen
 		{title}

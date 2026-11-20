@@ -9,11 +9,11 @@ const COMICVINE = /^(https:\/\/comicvine\.gamespot\.com\/a\/uploads\/)original(\
 
 type Url = string | null | undefined;
 
-export function tmdb(url: Url, size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original'): Url {
+export function tmdb(url: Url, size: 'w92' | 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original'): Url {
 	return url ? url.replace(TMDB, `$1${size}$2`) : url;
 }
 
-export function igdb(url: Url, size: 't_screenshot_med' | 't_screenshot_big' | 't_cover_big'): Url {
+export function igdb(url: Url, size: 't_screenshot_med' | 't_screenshot_big' | 't_cover_big' | 't_1080p'): Url {
 	return url ? url.replace(IGDB, `$1${size}$2`) : url;
 }
 

@@ -1,40 +1,20 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { tick } from "svelte";
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
+  import Tabs from "$lib/components/Tabs.svelte";
+  import DetailMissing from "$lib/components/DetailMissing.svelte";
   import YouTubeEmbed from "$lib/components/YouTubeEmbed.svelte";
+  import { listOrDash, pageTitle } from "$lib/media";
 
   export let data: any;
-  let manga: any = null;
   $: manga = data.item;
-  let activeTab: "Details" | "Trailer" = "Details";
+  let activeTab = "Details";
 
-  let tabRefs: (HTMLButtonElement | null)[] = [];
-  let underlineStyle = "";
-
-  function setActive(tab: typeof activeTab, index: number) {
-    activeTab = tab;
-    updateUnderline(index);
-  }
-
-  function updateUnderline(index = tabRefs.findIndex(t => t?.classList.contains('selected'))) {
-    if (tabRefs[index]) {
-      const tab = tabRefs[index];
-      underlineStyle = `width: ${tab.offsetWidth}px; transform: translateX(${tab.offsetLeft}px);`;
-    }
-  }
-
-  onMount(() => {
-    tick().then(() => updateUnderline());
-    window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
-  });
-
-  function handleKeydown(e: KeyboardEvent) {}
 </script>
 
 <!-- Particle background -->
 <ParticleBackground />
+
+<svelte:head><title>{manga ? pageTitle(manga.title, manga.year) : "Not found · NerdTracker"}</title></svelte:head>
 
 {#if manga}
 <main class="min-h-screen bg-gray-900 text-gray-100">
@@ -68,25 +48,8 @@
 <div class="flex flex-col lg:flex-row px-6 md:px-12 mt-[5rem] md:mt-[7rem] gap-10">
   <div class="flex-1 space-y-6">
 
-<!-- Tabs -->
-    <div class="bg-gray-900 flex gap-4 mb-6 border-b border-gray-700 relative py-2">
-      {#each (["Details", "Trailer"] as ("Details" | "Trailer")[]) as tab, i}
-        <button
-          bind:this={tabRefs[i]}
-          class="px-4 py-2 font-semibold rounded-md text-gray-200 hover:text-white transition-colors duration-200"
-          class:selected={activeTab === tab}
-          on:click={() => setActive(tab, i)}
-        >
-          {tab}
-        </button>
-      {/each}
+<Tabs tabs={["Details", "Trailer"]} bind:active={activeTab} label="manga sections" />
 
-      <!-- Sliding underline -->
-      <div
-        class="absolute bottom-0 h-1 bg-blue-500 transition-all duration-300 rounded-full"
-        style={underlineStyle}
-      ></div>
-    </div>
 
     <!-- Tab content -->
     <div class="mt-2"></div>
@@ -95,17 +58,17 @@
     <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
       <h1 class="text-2xl md:text-3xl font-bold">
         {manga.title}
-        <span class="text-gray-400 text-lg md:text-xl">({manga.year ?? "-"})</span>
+        {#if manga.year}<span class="text-gray-400 text-lg md:text-xl">({manga.year})</span>{/if}
       </h1>
 
-      <p class="text-gray-300">{manga.summary ?? "-"}</p>
+      <p class="text-gray-300">{manga.summary || "-"}</p>
 
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
         <p><strong>AniList ID:</strong> {manga.anilist_id ?? "-"}</p>
         <p><strong>Title Native:</strong> {manga.title_native ?? "-"}</p>
         <p><strong>Title Romaji:</strong> {manga.title_romaji ?? "-"}</p>
         <p><strong>Year of Release:</strong> {manga.year ?? "-"}</p>
-        <p><strong>Genres:</strong> {manga.genres?.join(", ") ?? "-"}</p>
+        <p><strong>Genres:</strong> {listOrDash(manga.genres)}</p>
         <p><strong>Average Score:</strong> {manga.average_score ?? "-"}</p>
 
       </div>
@@ -129,20 +92,9 @@
   </div>
 </div>
 </main>
+{:else}
+<main class="relative z-10 min-h-screen">
+  <DetailMissing label="manga" />
+</main>
 {/if}
 
-<style>
-  button.selected {
-    color: white;
-    font-weight: bold;
-  }
-
-  @keyframes fadeIn {
-    0% {opacity: 0; transform: translateY(20px);}
-    100% {opacity: 1; transform: translateY(0);}
-  }
-
-  .animate-fadeIn {
-    animation: fadeIn 0.5s ease forwards;
-  }
-</style>

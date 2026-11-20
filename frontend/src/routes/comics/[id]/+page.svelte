@@ -1,40 +1,20 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { tick } from "svelte";
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
+  import Tabs from "$lib/components/Tabs.svelte";
+  import DetailMissing from "$lib/components/DetailMissing.svelte";
   import { comicvine, onImgError } from "$lib/img";
+  import { pageTitle } from "$lib/media";
 
   export let data: any;
-  let comic: any = null;
   $: comic = data.item;
-  let activeTab: "Details" | "Issues" = "Details";
+  let activeTab = "Details";
 
-  let tabRefs: (HTMLButtonElement | null)[] = [];
-  let underlineStyle = "";
-
-  function setActive(tab: typeof activeTab, index: number) {
-    activeTab = tab;
-    updateUnderline(index);
-  }
-
-  function updateUnderline(index = tabRefs.findIndex(t => t?.classList.contains('selected'))) {
-    if (tabRefs[index]) {
-      const tab = tabRefs[index];
-      underlineStyle = `width: ${tab.offsetWidth}px; transform: translateX(${tab.offsetLeft}px);`;
-    }
-  }
-
-  onMount(() => {
-    tick().then(() => updateUnderline());
-    window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
-  });
-
-  function handleKeydown(e: KeyboardEvent) {}
 </script>
 
 <!-- Particle background -->
 <ParticleBackground />
+
+<svelte:head><title>{comic ? pageTitle(comic.title, comic.year) : "Not found · NerdTracker"}</title></svelte:head>
 
 {#if comic}
 <main class="min-h-screen bg-gray-900 text-gray-100">
@@ -65,25 +45,8 @@
 <div class="flex flex-col lg:flex-row px-6 md:px-12 mt-[5rem] md:mt-[7rem] gap-10">
   <div class="flex-1 space-y-6">
 
-<!-- Tabs -->
-    <div class="bg-gray-900 flex gap-4 mb-6 border-b border-gray-700 relative py-2">
-      {#each (["Details", "Issues"] as ("Details" | "Issues")[]) as tab, i}
-        <button
-          bind:this={tabRefs[i]}
-          class="px-4 py-2 font-semibold rounded-md text-gray-200 hover:text-white transition-colors duration-200"
-          class:selected={activeTab === tab}
-          on:click={() => setActive(tab, i)}
-        >
-          {tab}
-        </button>
-      {/each}
+<Tabs tabs={["Details", "Issues"]} bind:active={activeTab} label="comic sections" />
 
-      <!-- Sliding underline -->
-      <div
-        class="absolute bottom-0 h-1 bg-blue-500 transition-all duration-300 rounded-full"
-        style={underlineStyle}
-      ></div>
-    </div>
 
     <!-- Tab content -->
     <div class="mt-2"></div>
@@ -92,18 +55,18 @@
     <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
       <h1 class="text-2xl md:text-3xl font-bold">
         {comic.title}
-        <span class="text-gray-400 text-lg md:text-xl">({comic.year ?? "-"})</span>
+        {#if comic.year}<span class="text-gray-400 text-lg md:text-xl">({comic.year})</span>{/if}
       </h1>
 
-      <p class="text-gray-300">{comic.summary ?? "-"}</p>
+      <p class="text-gray-300">{comic.summary || "-"}</p>
 
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
         <p><strong>Publisher:</strong> {comic.publisher ?? "-"}</p>
         <p><strong>Issues:</strong> {comic.count_of_issues ?? "-"}</p>
         <p><strong>ComicVine ID:</strong> {comic.comicvine_id ?? "-"}</p>
-        <p><a href={comic.site_detail_url} target="_blank" class="text-blue-400 hover:underline">
-          View on ComicVine
-        </a></p>
+        {#if comic.site_detail_url?.startsWith("https://")}
+        <p><a href={comic.site_detail_url} target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline">View on ComicVine ↗</a></p>
+        {/if}
       </div>
     </div>
     {/if}
@@ -120,20 +83,9 @@
   </div>
 </div>
 </main>
+{:else}
+<main class="relative z-10 min-h-screen">
+  <DetailMissing label="comic" />
+</main>
 {/if}
 
-<style>
-  button.selected {
-    color: white;
-    font-weight: bold;
-  }
-
-  @keyframes fadeIn {
-    0% {opacity: 0; transform: translateY(20px);}
-    100% {opacity: 1; transform: translateY(0);}
-  }
-
-  .animate-fadeIn {
-    animation: fadeIn 0.5s ease forwards;
-  }
-</style>

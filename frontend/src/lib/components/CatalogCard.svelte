@@ -4,6 +4,7 @@
 	import { createEventDispatcher } from 'svelte';
 	import CoverImage from '$lib/components/CoverImage.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
+	import DeleteButton from '$lib/components/DeleteButton.svelte';
 	import { formatRuntime, itemYear, peopleLine, recordingLabel, seriesLabel } from '$lib/media';
 
 	export let item: any;
@@ -22,13 +23,13 @@
 </script>
 
 <div
-	class="relative bg-gray-800 rounded-xl overflow-hidden shadow-lg hover:shadow-2xl hover:scale-105 transform transition duration-300 cursor-pointer group"
+	class="relative bg-gray-800 rounded-xl overflow-hidden shadow-lg hover:shadow-2xl hover:scale-105 transform transition duration-300 motion-reduce:transition-none motion-reduce:hover:scale-100 cursor-pointer group"
 >
-	<a {href} aria-label={item.title}>
-		<CoverImage src={item.cover} alt={item.title} {kind} title={item.title} />
+	<a {href} tabindex="-1" aria-hidden="true">
+		<CoverImage src={item.cover} alt="" {kind} title={item.title} />
 	</a>
 	<div class="p-4 space-y-1">
-		<a {href} class="block font-bold text-lg leading-snug line-clamp-2 group-hover:text-blue-400">{item.title}</a>
+		<a {href} class="block font-bold text-lg leading-snug line-clamp-2 group-hover:text-blue-400 after:absolute after:inset-0 after:content-['']">{item.title}</a>
 		{#if item.subtitle}<p class="text-xs text-gray-500 line-clamp-1">{item.subtitle}</p>{/if}
 		{#if authors}<p class="text-sm text-gray-300 line-clamp-2">✍️ {authors}</p>{/if}
 
@@ -52,8 +53,5 @@
 			{/each}
 		</div>
 	</div>
-	<button
-		class="absolute top-2 right-2 bg-red-500 text-white px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition"
-		on:click={() => dispatch('delete')}>Delete</button
-	>
+	<DeleteButton title={item.title} on:click={() => dispatch('delete')} />
 </div>

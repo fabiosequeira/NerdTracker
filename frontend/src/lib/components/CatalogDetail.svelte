@@ -5,8 +5,10 @@
 	import ParticleBackground from '$lib/components/ParticleBackground.svelte';
 	import CoverImage from '$lib/components/CoverImage.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
+	import DetailMissing from '$lib/components/DetailMissing.svelte';
 	import {
 		fieldLabel,
+	itemYear,
 		formatDate,
 		formatRuntime,
 		formatTimestamp,
@@ -14,7 +16,8 @@
 		peopleLine,
 		providerLabel,
 		recordingLabel,
-		seriesLabel
+		pageTitle,
+	seriesLabel
 	} from '$lib/media';
 
 	export let item: any;
@@ -123,15 +126,15 @@
 	$: longDescription = (item?.description ?? '').length > 600;
 </script>
 
+<svelte:head>
+	<title>{item ? pageTitle(item.title, itemYear(item) || null) : 'Not found · NerdTracker'}</title>
+</svelte:head>
+
 <main class="relative min-h-screen bg-gray-900 text-gray-100 overflow-x-hidden">
 	<ParticleBackground />
 
 	{#if !item}
-		<div class="relative z-10 max-w-xl mx-auto p-10 text-center space-y-4">
-			<p class="text-2xl">😕 Couldn't load this {label}</p>
-			<p class="text-gray-400">It may have been removed, or the server is unreachable.</p>
-			<a href="/" class="inline-block text-blue-400 hover:underline">← Back to NerdTracker</a>
-		</div>
+		<DetailMissing {label} />
 	{:else}
 		<div class="relative z-10 max-w-5xl mx-auto px-4 md:px-6 py-8 space-y-8">
 			<a href="/" class="text-blue-400 hover:underline text-sm">← Back to NerdTracker</a>

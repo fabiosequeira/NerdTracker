@@ -107,3 +107,29 @@ export function fieldLabel(field: string): string {
 export const ISBN_LIKE = /^(?:isbn[\s:-]*)?(?:\d[\s-]?){9}[\dXx]$|^(?:isbn[\s:-]*)?(?:\d[\s-]?){12}\d$/i;
 // real Audible ASINs are "B0" + 8 alphanumerics; looser would swallow words like "Bridgerton"
 export const ASIN_LIKE = /^B0[0-9A-Z]{8}$/i;
+
+// --- Shared display helpers (all tolerate missing data) -------------------------------------
+
+/** Browser tab title: "Inception (2010) · NerdTracker". */
+export function pageTitle(title?: string | null, year?: number | string | null): string {
+	if (!title) return 'NerdTracker';
+	return `${title}${year ? ` (${year})` : ''} · NerdTracker`;
+}
+
+/** 7.842 -> "7.8"; integers stay as they are; missing -> "-". */
+export function formatScore(n?: number | null): string {
+	if (typeof n !== 'number' || !isFinite(n)) return '-';
+	return String(Number(n.toFixed(1)));
+}
+
+/** "7.8 (1,234 votes)", "7.8", or "-". */
+export function ratingLine(rating?: number | null, count?: number | null): string {
+	const score = formatScore(rating);
+	if (score === '-') return '-';
+	return count ? `${score} (${count.toLocaleString('en')} ${count === 1 ? 'vote' : 'votes'})` : score;
+}
+
+/** Joined list, or "-" when empty / missing. */
+export function listOrDash(list?: string[] | null): string {
+	return list?.length ? list.join(', ') : '-';
+}
