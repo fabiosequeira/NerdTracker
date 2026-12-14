@@ -6,6 +6,7 @@
 	import CoverImage from '$lib/components/CoverImage.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
 	import DetailMissing from '$lib/components/DetailMissing.svelte';
+	import BackButton from '$lib/components/BackButton.svelte';
 	import {
 		fieldLabel,
 	itemYear,
@@ -134,19 +135,19 @@
 	<ParticleBackground />
 
 	{#if !item}
-		<DetailMissing {label} />
+		<DetailMissing {label} {endpoint} />
 	{:else}
-		<div class="relative z-10 max-w-5xl mx-auto px-4 md:px-6 py-8 space-y-8">
-			<a href="/" class="text-blue-400 hover:underline text-sm">← Back to NerdTracker</a>
+		<div class="relative z-10 max-w-5xl mx-auto px-4 md:px-6 py-4 sm:py-8 space-y-6 sm:space-y-8">
+			<BackButton endpoint={endpoint} {item} variant="link" />
 
 			<!-- Hero -->
-			<section class="flex flex-col md:flex-row gap-8">
-				<div class="w-48 md:w-60 shrink-0 mx-auto md:mx-0 rounded-xl overflow-hidden shadow-2xl bg-gray-800">
+			<section class="flex flex-col md:flex-row gap-5 sm:gap-8">
+				<div class="w-40 sm:w-48 md:w-60 shrink-0 mx-auto md:mx-0 rounded-xl overflow-hidden shadow-2xl bg-gray-800">
 					<CoverImage src={item.cover} alt={item.title} {kind} eager />
 				</div>
 
 				<div class="space-y-3 min-w-0">
-					<h1 class="text-3xl md:text-4xl font-bold text-blue-400 break-words">{item.title}</h1>
+					<h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-blue-400 break-words max-md:text-center">{item.title}</h1>
 					{#if item.subtitle}<p class="text-lg text-gray-300">{item.subtitle}</p>{/if}
 					{#if item.authors?.length}<p class="text-gray-200">✍️ {item.authors.join(', ')}</p>{/if}
 					{#if kind === 'audiobook' && item.narrators?.length}<p class="text-gray-200">🎙️ Narrated by {item.narrators.join(', ')}</p>{/if}
@@ -196,7 +197,7 @@
 			{/if}
 
 			<!-- Personal -->
-			<section class="bg-gray-800/80 rounded-xl p-5 space-y-4">
+			<section class="bg-gray-800/80 rounded-xl p-4 sm:p-5 space-y-4">
 				<h2 class="text-xl font-semibold">My notes</h2>
 				<div class="flex flex-wrap items-center gap-3">
 					<span class="text-gray-400 text-sm">My rating</span>

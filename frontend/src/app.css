@@ -45,3 +45,8 @@ body {
 		animation: none;
 	}
 }
+
+/* Phones: no grey flash on tapped cards/buttons (the cards have their own pressed state). */
+html {
+	-webkit-tap-highlight-color: transparent;
+}

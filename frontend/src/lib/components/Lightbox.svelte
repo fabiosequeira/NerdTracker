@@ -15,6 +15,20 @@
 	const prev = () => (index = (index - 1 + images.length) % images.length);
 	const next = () => (index = (index + 1) % images.length);
 
+	// swipe left / right on touch screens (vertical swipes are ignored)
+	let touchX = 0;
+	let touchY = 0;
+	function onTouchStart(e: TouchEvent) {
+		touchX = e.touches[0].clientX;
+		touchY = e.touches[0].clientY;
+	}
+	function onTouchEnd(e: TouchEvent) {
+		if (images.length < 2) return;
+		const dx = e.changedTouches[0].clientX - touchX;
+		const dy = e.changedTouches[0].clientY - touchY;
+		if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? next : prev)();
+	}
+
 	function onKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') close();
 		else if (images.length > 1 && e.key === 'ArrowLeft') prev();
@@ -43,6 +57,8 @@
 	aria-label="Image viewer"
 	tabindex="-1"
 	on:click|self={close}
+	on:touchstart|passive={onTouchStart}
+	on:touchend={onTouchEnd}
 >
 	<button
 		bind:this={closeBtn}
@@ -54,7 +70,7 @@
 	{#if images.length > 1}
 		<button
 			type="button"
-			class="absolute left-2 rounded-full px-3 pb-1 text-4xl text-white hover:bg-white/10 md:left-4"
+			class="absolute left-1 z-10 rounded-full bg-black/40 px-3 pb-1 text-4xl text-white hover:bg-white/10 max-sm:top-auto max-sm:bottom-3 md:left-4"
 			aria-label="Previous image"
 			on:click={prev}>‹</button
 		>
@@ -63,17 +79,18 @@
 	<img
 		src={images[index]}
 		alt="{alt} ({index + 1} of {images.length})"
-		class="max-h-[90vh] max-w-[90vw] rounded-lg object-contain shadow-lg"
+		draggable="false"
+		class="max-h-[85vh] max-w-[94vw] rounded-lg object-contain shadow-lg select-none sm:max-h-[90vh] sm:max-w-[90vw]"
 	/>
 
 	{#if images.length > 1}
 		<button
 			type="button"
-			class="absolute right-2 rounded-full px-3 pb-1 text-4xl text-white hover:bg-white/10 md:right-4"
+			class="absolute right-1 z-10 rounded-full bg-black/40 px-3 pb-1 text-4xl text-white hover:bg-white/10 max-sm:top-auto max-sm:bottom-3 md:right-4"
 			aria-label="Next image"
 			on:click={next}>›</button
 		>
-		<p class="absolute bottom-4 text-sm text-gray-300" aria-hidden="true">
+		<p class="absolute bottom-6 text-sm text-gray-300 sm:bottom-4" aria-hidden="true">
 			{index + 1} / {images.length}
 		</p>
 	{/if}

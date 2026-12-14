@@ -2,6 +2,7 @@
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import DetailMissing from "$lib/components/DetailMissing.svelte";
+  import BackButton from "$lib/components/BackButton.svelte";
   import Lightbox from "$lib/components/Lightbox.svelte";
   import { igdb, onImgError } from "$lib/img";
   import { formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
@@ -32,7 +33,7 @@
 <main class="min-h-screen bg-gray-900 text-gray-100">
 
   <!-- Hero/Backdrop -->
-  <div class="relative w-full h-64 md:h-80 lg:h-96 z-10">
+  <div class="relative w-full h-52 sm:h-64 md:h-80 lg:h-96 z-10">
     {#if game.screenshots?.length || game.artworks?.length}
       <div
         class="absolute inset-0 bg-cover bg-center before:content-[''] before:absolute before:inset-0 before:bg-gradient-to-t before:from-gray-900 before:via-transparent"
@@ -43,11 +44,7 @@
     {/if}
 
     <!-- Back Arrow -->
-    <a href="/" aria-label="Go back to games list" class="absolute top-4 left-4 md:top-6 md:left-6 bg-black/50 rounded-full p-2 hover:bg-black/70 transition z-20">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-      </svg>
-    </a>
+    <BackButton endpoint="games" item={game} />
 
     <!-- Cover -->
     {#if game.cover}
@@ -57,13 +54,19 @@
         decoding="async"
         fetchpriority="high"
         alt={game.title}
-        class="absolute left-6 bottom-[-4rem] md:bottom-[-6rem] w-44 md:w-56 rounded-lg shadow-2xl border-4 border-gray-900 z-20"
+        class="absolute left-4 sm:left-6 bottom-[-3rem] sm:bottom-[-4rem] md:bottom-[-6rem] w-28 sm:w-44 md:w-56 rounded-lg shadow-2xl border-2 sm:border-4 border-gray-900 z-20"
       />
+    {/if}
+    {#if game.cover}
+      <div class="absolute left-36 right-4 bottom-[-2.75rem] z-20 sm:hidden" aria-hidden="true">
+        <p class="text-lg font-bold leading-tight line-clamp-3 drop-shadow">{game.title}</p>
+        {#if game.year}<p class="text-sm text-gray-400">{game.year}</p>{/if}
+      </div>
     {/if}
   </div>
 
   <!-- Main content -->
-  <div class="flex flex-col lg:flex-row px-6 md:px-12 mt-[5rem] md:mt-[7rem] gap-10">
+  <div class="relative flex flex-col lg:flex-row px-4 sm:px-6 md:px-12 mt-16 sm:mt-[5rem] md:mt-[7rem] gap-6 sm:gap-10 pb-10">
     <div class="flex-1 space-y-6">
 
       <Tabs tabs={["Details", "Storyline", "Extras", "Trophies", "Screenshots", "Artworks"]} bind:active={activeTab} label="game sections" />
@@ -71,10 +74,10 @@
 
       <!-- Tab content -->
       {#if activeTab === "Details"}
-        <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
-          <h1 class="text-2xl md:text-3xl font-bold">{game.title} {#if game.year}<span class="text-gray-400 text-lg md:text-xl">({game.year})</span>{/if}</h1>
+        <div class="bg-gray-800 p-4 sm:p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
+          <h1 class="text-xl sm:text-2xl md:text-3xl font-bold">{game.title} {#if game.year}<span class="text-gray-400 text-lg md:text-xl">({game.year})</span>{/if}</h1>
           <p class="text-gray-300">{game.summary || "No summary available."}</p>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4 text-sm">
+          <div class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 sm:gap-4 mt-4 max-sm:text-sm text-sm">
             <p><strong>Genres:</strong> {listOrDash(game.genres)}</p>
             <p><strong>Modes:</strong> {listOrDash(game.game_modes)}</p>
             <p><strong>Platforms:</strong> {listOrDash(game.platforms)}</p>
@@ -89,7 +92,7 @@
 
       <!-- Storyline -->
       {#if activeTab === "Storyline"}
-        <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn">
+        <div class="bg-gray-800 p-4 sm:p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn">
           <h2 class="text-xl md:text-2xl font-semibold mb-2">Storyline</h2>
           {#if game.storyline}
             <p class="text-gray-300 whitespace-pre-line">{game.storyline}</p>
@@ -100,7 +103,7 @@
       {/if}
 
 {#if activeTab === "Extras"}
-<div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn space-y-6">
+<div class="bg-gray-800 p-4 sm:p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn space-y-6">
   <h2 class="text-xl font-semibold mb-4">Extras</h2>
 
   {#if extras.length}
@@ -122,14 +125,14 @@
 
 
       {#if activeTab === "Trophies"}
-        <div class="bg-gray-800 p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn">
+        <div class="bg-gray-800 p-4 sm:p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn">
           <h2 class="text-xl font-semibold mb-2">Trophies / Achievements</h2>
           <p class="text-gray-400">🚧 Coming soon...</p>
         </div>
       {/if}
 
       {#if activeTab === "Screenshots"}
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6 animate-fadeIn">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 animate-fadeIn">
           {#if game.screenshots?.length > 0}
             {#each game.screenshots.slice(0,12) as img, i}
               <button
@@ -151,7 +154,7 @@
       {/if}
 
       {#if activeTab === "Artworks"}
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6 animate-fadeIn">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 animate-fadeIn">
           {#if game.artworks?.length > 0}
             {#each game.artworks.slice(0,12) as art, i}
               <button
@@ -181,7 +184,7 @@
 </main>
 {:else}
 <main class="relative z-10 min-h-screen">
-  <DetailMissing label="game" />
+  <DetailMissing label="game" endpoint="games" />
 </main>
 {/if}
 

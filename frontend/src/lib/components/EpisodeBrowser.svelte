@@ -58,9 +58,9 @@
 			</span>
 		</div>
 
-		<ul class="space-y-4">
+		<ul class="space-y-2 sm:space-y-4">
 			{#each current as ep (`${ep.season}-${ep.episode}`)}
-				<li class="flex gap-4 rounded-lg bg-gray-700 p-3 transition hover:bg-gray-600 sm:p-4">
+				<li class="flex gap-3 rounded-lg bg-gray-700 p-2.5 sm:gap-4 sm:p-3 transition hover:bg-gray-600 sm:p-4">
 					{#if ep.still}
 						<img
 							loading="lazy"
@@ -68,22 +68,22 @@
 							on:error={(e) => onImgError(e, ep.still)}
 							src={tmdb(ep.still, 'w300')}
 							alt=""
-							class="h-20 w-32 shrink-0 rounded object-cover"
+							class="h-16 w-28 shrink-0 rounded object-cover sm:h-20 sm:w-32"
 						/>
 					{:else}
 						<div
-							class="flex h-20 w-32 shrink-0 items-center justify-center rounded bg-gray-600 text-xs text-gray-300"
+							class="flex h-16 w-28 shrink-0 items-center sm:h-20 sm:w-32 justify-center rounded bg-gray-600 text-xs text-gray-300"
 						>
 							No image
 						</div>
 					{/if}
 
 					<div class="min-w-0 flex-1">
-						<h3 class="font-semibold text-white">{code(ep)} — {ep.title || 'Untitled'}</h3>
+						<h3 class="text-sm font-semibold text-white sm:text-base">{code(ep)} — {ep.title || 'Untitled'}</h3>
 						<p class="line-clamp-2 text-sm text-gray-300">
 							{ep.overview || 'No description available.'}
 						</p>
-						<p class="mt-2 text-xs text-gray-400">
+						<p class="mt-1 text-xs text-gray-400 sm:mt-2">
 							{formatDate(ep.air_date) || 'Unknown date'}
 						</p>
 					</div>

@@ -44,7 +44,7 @@
 	role="tablist"
 	aria-label={label}
 	tabindex="-1"
-	class="relative mb-6 flex gap-2 overflow-x-auto border-b border-gray-700 bg-gray-900 py-2 sm:gap-4"
+	class="relative mb-4 flex gap-1 overflow-x-auto border-b border-gray-700 bg-gray-900 py-1 [scrollbar-width:none] sm:mb-6 sm:gap-4 sm:py-2 [&::-webkit-scrollbar]:hidden"
 	on:keydown={onKeydown}
 >
 	{#each tabs as tab, i (tab)}
@@ -54,7 +54,7 @@
 			role="tab"
 			aria-selected={active === tab}
 			tabindex={active === tab ? 0 : -1}
-			class="rounded-md px-4 py-2 font-semibold whitespace-nowrap transition-colors duration-200 {active ===
+			class="shrink-0 rounded-md px-3 py-2 font-semibold sm:px-4 whitespace-nowrap transition-colors duration-200 {active ===
 			tab
 				? 'text-white'
 				: 'text-gray-400 hover:text-white'}"

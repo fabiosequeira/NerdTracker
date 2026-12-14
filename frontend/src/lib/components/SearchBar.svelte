@@ -39,6 +39,10 @@
   ];
 
   const CATALOG_TYPES = ["Book", "Audiobook"];
+  // TMDb results carry genre ids (99 = Documentary) or names; those land in the Documentaries tab
+  const isDocResult = (item: any) =>
+    (item.type === "Movie" || item.type === "Show") &&
+    (item.genres ?? []).some((g: any) => g === 99 || (typeof g === "string" && /^document/i.test(g)));
   const isCatalog = (type: string) => CATALOG_TYPES.includes(type);
 
   // An ISBN (or, for audiobooks, an ASIN) can only mean a book / audiobook: skip the other sources.
@@ -251,7 +255,8 @@
 <div bind:this={root} class="relative w-full max-w-md mx-auto z-50">
   <input
     bind:this={inputEl}
-    type="text"
+    type="search"
+    enterkeyhint="search"
     bind:value={query}
     on:input={searchAll}
     on:keydown={handleKeydown}
@@ -259,8 +264,8 @@
     aria-label="Search to add to your library"
     autocomplete="off"
     spellcheck="false"
-    placeholder="Search to add movies, games, books, anime…"
-    class="w-full border border-gray-700 rounded-lg p-2 bg-gray-800 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400"
+    placeholder="Search to add movies, games, books…"
+    class="w-full border border-gray-700 rounded-lg px-3 py-2.5 sm:p-2 bg-gray-800 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400"
   />
 
   {#if open && loading && results.length === 0}
@@ -272,7 +277,7 @@
   {/if}
 
   {#if open && results.length > 0}
-  <ul bind:this={listEl} class="absolute bg-gray-800 border border-gray-700 w-full mt-1 rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
+  <ul bind:this={listEl} class="absolute bg-gray-800 border border-gray-700 w-full mt-1 rounded-lg shadow-lg z-50 max-h-[60vh] sm:max-h-96 overflow-y-auto overscroll-contain text-left">
     {#each results as item, i}
       <li>
         <button
@@ -290,10 +295,10 @@
           {/if}
 
           <div class="min-w-0">
-            <span class="font-medium text-gray-100">{item.title}</span>
+            <span class="block font-medium text-gray-100 leading-snug">{item.title}</span>
 
             <span class="text-sm text-gray-400">
-              {item.type}{item.year ? ` · ${item.year}` : ""}
+              {item.type}{isDocResult(item) ? " · Documentary" : ""}{item.year ? ` · ${item.year}` : ""}
             </span>
 
             {#if isCatalog(item.type)}

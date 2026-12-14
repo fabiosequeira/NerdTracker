@@ -8,6 +8,8 @@
 
 	export let item: any;
 	export let kind: 'movies' | 'shows' | 'animes' | 'games' | 'comics' | 'manga' = 'movies';
+	/** Small label on the poster, e.g. "Film" / "Series" in the Documentaries tab. */
+	export let badge = '';
 
 	const dispatch = createEventDispatcher<{ delete: void }>();
 
@@ -25,13 +27,16 @@
 	$: score = kind === 'manga' ? item.average_score : item.rating;
 	$: hasYear = kind === 'movies' || kind === 'games' || kind === 'comics' || kind === 'manga';
 	$: hasSeasons = kind === 'shows' || kind === 'animes';
-	$: genres = kind === 'comics' ? [] : (item.genres ?? []);
+	// in the Documentaries tab every item is a documentary, so that chip would just be noise
+	$: genres = (kind === 'comics' ? [] : (item.genres ?? [])).filter(
+		(g: string) => !(badge && /^document/i.test(g))
+	);
 </script>
 
 <div
-	class="group relative transform cursor-pointer overflow-hidden rounded-xl bg-gray-800 shadow-lg transition duration-300 hover:scale-105 hover:shadow-2xl motion-reduce:transition-none motion-reduce:hover:scale-100"
+	class="group relative transform cursor-pointer overflow-hidden rounded-xl bg-gray-800 shadow-lg transition duration-300 hover:scale-105 hover:shadow-2xl active:scale-[0.98] motion-reduce:transition-none motion-reduce:hover:scale-100"
 >
-	<a {href} tabindex="-1" aria-hidden="true">
+	<a {href} tabindex="-1" aria-hidden="true" class="relative block">
 		{#if image}
 			<img
 				src={cardImage(image)}
@@ -48,28 +53,34 @@
 				{PLACEHOLDER[kind]}
 			</div>
 		{/if}
+		{#if badge}
+			<span
+				class="absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-gray-100 uppercase backdrop-blur-sm"
+				>{badge}</span
+			>
+		{/if}
 	</a>
 
-	<div class="space-y-1 p-4">
+	<div class="space-y-0.5 p-2.5 sm:space-y-1 sm:p-4">
 		<!-- the ::after makes the whole card clickable; the Delete button sits above it -->
 		<a
 			{href}
-			class="line-clamp-2 block text-lg leading-snug font-bold after:absolute after:inset-0 after:content-[''] group-hover:text-blue-400"
+			class="line-clamp-2 block text-sm leading-snug font-bold sm:text-lg after:absolute after:inset-0 after:content-[''] group-hover:text-blue-400"
 			>{item.title}</a
 		>
-		{#if hasYear && item.year}<p class="text-sm text-gray-400">📆 {item.year}</p>{/if}
+		{#if hasYear && item.year}<p class="text-xs text-gray-400 sm:text-sm">📆 {item.year}</p>{/if}
 		{#if hasSeasons}
-			{#if item.seasons}<p class="text-sm text-gray-400">📺 Seasons: {item.seasons}</p>{/if}
-			{#if item.episodes}<p class="text-sm text-gray-400">🎬 Episodes: {item.episodes}</p>{/if}
+			{#if item.seasons}<p class="text-xs text-gray-400 sm:text-sm">📺 Seasons: {item.seasons}</p>{/if}
+			{#if item.episodes}<p class="text-xs text-gray-400 sm:text-sm">🎬 Episodes: {item.episodes}</p>{/if}
 		{/if}
 		{#if kind === 'comics'}
-			{#if item.count_of_issues}<p class="text-sm text-gray-400">#️⃣ Issues: {item.count_of_issues}</p>{/if}
-			{#if item.publisher}<p class="line-clamp-1 text-sm text-gray-400">🏢 {item.publisher}</p>{/if}
+			{#if item.count_of_issues}<p class="text-xs text-gray-400 sm:text-sm">#️⃣ Issues: {item.count_of_issues}</p>{/if}
+			{#if item.publisher}<p class="line-clamp-1 text-xs text-gray-400 sm:text-sm">🏢 {item.publisher}</p>{/if}
 		{:else if score}
-			<p class="text-sm text-gray-400">⭐ {formatScore(score)}</p>
+			<p class="text-xs text-gray-400 sm:text-sm">⭐ {formatScore(score)}</p>
 		{/if}
 		{#if genres.length}
-			<div class="mt-1 flex flex-wrap gap-1">
+			<div class="mt-1 hidden flex-wrap gap-1 sm:flex">
 				{#each genres.slice(0, 3) as g}
 					<span class="rounded bg-blue-600/80 px-2 py-0.5 text-xs">{g}</span>
 				{/each}

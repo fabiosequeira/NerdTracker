@@ -23,28 +23,28 @@
 </script>
 
 <div
-	class="relative bg-gray-800 rounded-xl overflow-hidden shadow-lg hover:shadow-2xl hover:scale-105 transform transition duration-300 motion-reduce:transition-none motion-reduce:hover:scale-100 cursor-pointer group"
+	class="relative bg-gray-800 rounded-xl overflow-hidden shadow-lg hover:shadow-2xl hover:scale-105 active:scale-[0.98] transform transition duration-300 motion-reduce:transition-none motion-reduce:hover:scale-100 cursor-pointer group"
 >
 	<a {href} tabindex="-1" aria-hidden="true">
 		<CoverImage src={item.cover} alt="" {kind} title={item.title} />
 	</a>
-	<div class="p-4 space-y-1">
-		<a {href} class="block font-bold text-lg leading-snug line-clamp-2 group-hover:text-blue-400 after:absolute after:inset-0 after:content-['']">{item.title}</a>
+	<div class="p-2.5 sm:p-4 space-y-0.5 sm:space-y-1">
+		<a {href} class="block font-bold text-sm sm:text-lg leading-snug line-clamp-2 group-hover:text-blue-400 after:absolute after:inset-0 after:content-['']">{item.title}</a>
 		{#if item.subtitle}<p class="text-xs text-gray-500 line-clamp-1">{item.subtitle}</p>{/if}
-		{#if authors}<p class="text-sm text-gray-300 line-clamp-2">✍️ {authors}</p>{/if}
+		{#if authors}<p class="text-xs sm:text-sm text-gray-300 line-clamp-2">✍️ {authors}</p>{/if}
 
 		{#if kind === 'audiobook'}
-			{#if narrators}<p class="text-sm text-gray-300 line-clamp-1">🎙️ {narrators}</p>{/if}
-			{#if runtime}<p class="text-sm text-gray-400">⏱️ {runtime}</p>{/if}
+			{#if narrators}<p class="text-xs sm:text-sm text-gray-300 line-clamp-1">🎙️ {narrators}</p>{/if}
+			{#if runtime}<p class="text-xs sm:text-sm text-gray-400">⏱️ {runtime}</p>{/if}
 		{:else if item.page_count}
-			<p class="text-sm text-gray-400">📄 {item.page_count} pages</p>
+			<p class="text-xs sm:text-sm text-gray-400">📄 {item.page_count} pages</p>
 		{/if}
 
-		{#if year}<p class="text-sm text-gray-400">📆 {year}</p>{/if}
+		{#if year}<p class="text-xs sm:text-sm text-gray-400">📆 {year}</p>{/if}
 		{#if series}<p class="text-xs text-blue-300 line-clamp-1">📚 {series}</p>{/if}
 		{#if item.personal_rating}<StarRating value={item.personal_rating} size="text-base" />{/if}
 
-		<div class="flex flex-wrap gap-1 mt-1">
+		<div class="hidden sm:flex flex-wrap gap-1 mt-1">
 			{#if kind === 'audiobook' && item.recording_type}
 				<span class="px-2 py-0.5 rounded text-xs {abridged ? 'bg-amber-600/80' : 'bg-emerald-700/80'}">{recordingLabel(item.recording_type)}</span>
 			{/if}
