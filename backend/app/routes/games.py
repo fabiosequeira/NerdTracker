@@ -8,46 +8,12 @@ from app.core.listing import list_documents
 from app.core.auth import current_user
 from app.models.user import User
 from app.core.dates import from_unix
-import os
+from app.core.game_systems import clean_systems, public_systems
+from app.services.igdb import IGDB_CLIENT_ID, family_of, get_igdb_token
+from pydantic import BaseModel, ConfigDict, Field
 import time
-from dotenv import load_dotenv
-load_dotenv()
 
 router = APIRouter(prefix="/games", tags=["games"])
-
-#IGDB credentials
-IGDB_CLIENT_ID = os.getenv("IGDB_CLIENT_ID")
-IGDB_CLIENT_SECRET = os.getenv("IGDB_CLIENT_SECRET")
-if not IGDB_CLIENT_ID or not IGDB_CLIENT_SECRET:
-    raise ValueError("IGDB_CLIENT_ID or IGDB_CLIENT_SECRET is not set in environment")
-
-#in-memory token cache
-igdb_token = None
-igdb_token_expiry = 0
-
-
-async def get_igdb_token() -> str:
-    global igdb_token, igdb_token_expiry
-
-    if igdb_token and time.time() < igdb_token_expiry:
-        return igdb_token
-
-    url = "https://id.twitch.tv/oauth2/token"
-    params = {
-        "client_id": IGDB_CLIENT_ID,
-        "client_secret": IGDB_CLIENT_SECRET,
-        "grant_type": "client_credentials",
-    }
-
-    client = get_client()
-    resp = await client.post(url, params=params)
-    if resp.status_code != 200:
-        raise HTTPException(status_code=resp.status_code, detail="Failed to fetch IGDB token")
-    data = resp.json()
-    igdb_token = data["access_token"]
-    igdb_token_expiry = time.time() + data["expires_in"] - 60  # renew a bit earlier
-    return igdb_token
-
 
 # Fields the grid doesn't need; omitted from the list by default (use ?full=true for everything).
 LIST_EXCLUDE = (
@@ -61,16 +27,25 @@ async def list_games(full: bool = False, user: User = Depends(current_user)):
     return await list_documents(Game, LIST_EXCLUDE, full, owner_id=user.id)
 
 
+@router.get("/systems")
+async def list_systems():
+    """Everything a game can have been played on, for the "where did you play it?" picker."""
+    return public_systems()
+
+
 @router.post("/", response_model=Game)
 async def add_game(    
     igdb_id: int = Query(..., description="IGDB game ID"),
+    played_on: list[str] = Query([], description="Where you played it: keys from GET /games/systems"),
     trophies: Optional[List[Trophy]] = Body(None, description="Optional list of trophies"),
     user: User = Depends(current_user)
 ):
-    #chek for existing game
-    existing = await Game.find_one({"owner_id": user.id, "igdb_id": igdb_id})
+    played_on = clean_systems(played_on)
+    #check for existing game, under any of its IGDB entries (editions, ports, remasters)
+    family = await family_of(igdb_id)
+    existing = await Game.find_one({"owner_id": user.id, "igdb_id": {"$in": family.ids if family else [igdb_id]}})
     if existing:
-        raise HTTPException(status_code=400, detail="Game already exists")
+        raise HTTPException(status_code=409, detail=f"“{existing.title}” is already in your library.")
     
     token = await get_igdb_token()
     url = "https://api.igdb.com/v4/games"
@@ -128,7 +103,7 @@ where id = {igdb_id};
             if v.get("video_id")
         ],
         "websites": [w.get("url") for w in details.get("websites", []) if w.get("url")],
-        "platforms": [p.get("name") for p in details.get("platforms", []) if p.get("name")],
+        "platforms": list(family.platforms.values()) if family else [p.get("name") for p in details.get("platforms", []) if p.get("name")],
         "dlcs": [d.get("name") for d in details.get("dlcs", []) if d.get("name")],
         "expansions": [e.get("name") for e in details.get("expansions", []) if e.get("name")],
         "remakes": [r.get("name") for r in details.get("remakes", []) if r.get("name")],
@@ -144,7 +119,7 @@ where id = {igdb_id};
         "storyline": details.get("storyline"),
     }
 
-    game = Game(**payload, owner_id=user.id)
+    game = Game(**payload, owner_id=user.id, played_on=played_on)
     await game.insert()
     return game
 
@@ -158,6 +133,22 @@ async def delete_game(game_id: PydanticObjectId, user: User = Depends(current_us
     await game.delete()
     return {"message": f"Game {game.title} deleted ✅"}
 
+
+
+class GameUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    played_on: list[str] = Field(min_length=1)
+
+
+@router.patch("/{game_id}", response_model=Game)
+async def update_game(game_id: PydanticObjectId, body: GameUpdate, user: User = Depends(current_user)):
+    """Change where you played it."""
+    played_on = clean_systems(body.played_on)
+    game = await Game.find_one({"_id": game_id, "owner_id": user.id})
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+    await game.set({"played_on": played_on})
+    return game
 
 
 @router.get("/{game_id}", response_model=Game)

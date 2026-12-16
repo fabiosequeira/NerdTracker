@@ -64,7 +64,7 @@ async def _fill_tmdb(model, kind: str, date_key: str):
 
 
 async def _fill_games():
-    from app.routes.games import IGDB_CLIENT_ID, get_igdb_token
+    from app.services.igdb import IGDB_CLIENT_ID, get_igdb_token
 
     docs = await _missing(Game, "igdb_id")
     if not docs:

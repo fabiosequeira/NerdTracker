@@ -1,9 +1,10 @@
 <script lang="ts">
   import { createEventDispatcher, tick } from "svelte";
-  import { apiFetch, getCachedList } from "$lib/api";
+  import { apiFetch, errorMessage, getCachedList } from "$lib/api";
   import { me } from "$lib/auth";
   import { LIBRARY, belongsTo, endpointsFor, isDocumentary, visibleTabs, type Endpoint } from "$lib/library";
   import { toast } from "$lib/toast";
+  import GameSystemsDialog from "$lib/components/GameSystemsDialog.svelte";
   import { tmdb, onImgError } from "$lib/img";
   import { ASIN_LIKE, ISBN_LIKE, formatRuntime, peopleLine } from "$lib/media";
   const dispatch = createEventDispatcher();
@@ -153,6 +154,26 @@
     }, 300); // 300ms debounce
   }
 
+  // A game first asks where it was played; the dialog's Save does the adding.
+  let gameToAdd: any = null;
+  async function addGame(game: any, playedOn: string[]) {
+    const params = new URLSearchParams({ igdb_id: String(game.id) });
+    playedOn.forEach((key) => params.append("played_on", key));
+    const res = await apiFetch(`/games/?${params}`, { method: "POST" });
+    if (!res.ok) throw new Error(await errorMessage(res, `Couldn't add “${game.title}”. Try again.`));
+    gameToAdd = null;
+    added(game);
+  }
+
+  function added(item: any) {
+    toast(`Added “${item.title}” to your library`, "success");
+    query = "";
+    results = [];
+    highlightedIndex = -1;
+    // the home page re-fetches just this list (and refreshes its cache)
+    dispatch('itemAdded', { type: item.type });
+  }
+
   async function addItem(item: any) {
     const endpoint = ENDPOINT_FOR_TYPE[item.type];
     if (!endpoint || adding) return;
@@ -164,9 +185,14 @@
       ? library?.some((e) =>
           (item.identifiers?.isbn_13 && e.isbn_13 === item.identifiers.isbn_13) ||
           (item.identifiers?.asin && e.asin === item.identifiers.asin))
-      : library?.some((existing) => existing[idField] === item.id);
+      : library?.some((existing) => (item.ids ?? [item.id]).includes(existing[idField]));
     if (alreadyThere) {
       toast(`“${item.title}” is already in your library`, "info");
+      return;
+    }
+
+    if (item.type === "Game") {
+      gameToAdd = item;
       return;
     }
 
@@ -185,8 +211,6 @@
           toast(`“${item.title}” is already in your library`, "info");
           return;
         }
-      } else if (item.type === "Game") {
-        res = await apiFetch(`/${endpoint}/?igdb_id=${item.id}`, { method: "POST" });
       } else if (item.type === "Comic") {
         res = await apiFetch(`/comics/?comicvine_id=${item.id}`, { method: "POST" });
       } else if (item.type === "Manga") {
@@ -207,13 +231,7 @@
         return;
       }
 
-      toast(`Added “${item.title}” to your library`, "success");
-      query = "";
-      results = [];
-      highlightedIndex = -1;
-      // the home page re-fetches just this list (and refreshes its cache)
-      dispatch('itemAdded', { type: item.type });
-
+      added(item);
     } catch (err) {
       console.error("Add failed:", err);
       toast(`Couldn't add “${item.title}”. Check your connection and try again.`, "error");
@@ -261,6 +279,19 @@
 </script>
 
 <svelte:window on:click={onWindowClick} />
+
+{#if gameToAdd}
+  <GameSystemsDialog
+    igdbId={gameToAdd.id}
+    title={gameToAdd.title}
+    year={gameToAdd.year}
+    cover={gameToAdd.poster}
+    suggested={gameToAdd.systems}
+    action="Add to library"
+    save={(systems) => addGame(gameToAdd, systems)}
+    on:close={() => (gameToAdd = null)}
+  />
+{/if}
 
 <div bind:this={root} class="relative w-full max-w-md mx-auto z-50">
   <input

@@ -4,6 +4,7 @@ import asyncio
 from app.routes import (
     movies, shows, animes, games, comics, mangas, tmdb, igdb, books, audiobooks, backup,
     auth, users, library,
+    game_migration,  # TEMP(game-migration)
 )
 from app.services.catalog import CatalogError
 from app.services.users import adopt_unowned_data, ensure_owner_account
@@ -29,7 +30,8 @@ app.include_router(users.public_router)
 # reads / writes that user's items (app/core/ownership.py); this router-level check is a second
 # lock on the same door, so a route that forgot its own can't leak anything.
 LOGGED_IN = [Depends(current_user)]
-for module in (tmdb, igdb, movies, shows, animes, games, comics, mangas, books, audiobooks, library, users, backup):
+for module in (tmdb, igdb, movies, shows, animes, games, comics, mangas, books, audiobooks, library, users, backup,
+               game_migration):  # TEMP(game-migration)
     app.include_router(module.router, dependencies=LOGGED_IN)
 
 # JSON lists compress ~5-10x. Added before CORS so CORS stays the outermost middleware.

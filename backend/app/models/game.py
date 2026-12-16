@@ -39,6 +39,8 @@ class Game(Document):
     summary: Optional[str] = None
     storyline: Optional[str] = None 
     trophies: List[Trophy] = []
+    # Where the user played it: keys from app/core/game_systems.py. Empty = not answered yet.
+    played_on: list[str] = []
     class Settings:
         name = "games"
         indexes = ["igdb_id", "owner_id", IndexModel([("owner_id", 1), ("igdb_id", 1)])]

@@ -1,97 +1,47 @@
-# app/routes/igdb.py
-import os
-import time
-from fastapi import APIRouter, HTTPException
-from dotenv import load_dotenv
+from fastapi import APIRouter, HTTPException, Query
+
 from app.core.cache import TTLCache
-from app.core.http import get_client
-load_dotenv()
+from app.core.dates import from_unix
+from app.core.game_systems import suggest
+from app.services.igdb import Family, family_of, search_families
 
 router = APIRouter(prefix="/igdb", tags=["igdb"])
 
-IGDB_CLIENT_ID = os.getenv("IGDB_CLIENT_ID")
-IGDB_CLIENT_SECRET = os.getenv("IGDB_CLIENT_SECRET")
-if not IGDB_CLIENT_ID or not IGDB_CLIENT_SECRET:
-    raise ValueError("IGDB_CLIENT_ID or IGDB_CLIENT_SECRET is not set in environment")
-
-_igdb_token: str | None = None
-_igdb_token_expiry = 0.0
-
+MAX_RESULTS = 12
 _search_cache = TTLCache(ttl=300, maxsize=256)
 
 
-async def _get_igdb_token() -> str:
-    global _igdb_token, _igdb_token_expiry
-
-    if _igdb_token and time.time() < _igdb_token_expiry:
-        return _igdb_token
-
-    resp = await get_client().post(
-        "https://id.twitch.tv/oauth2/token",
-        params={
-            "client_id": IGDB_CLIENT_ID,
-            "client_secret": IGDB_CLIENT_SECRET,
-            "grant_type": "client_credentials",
-        },
-        timeout=10,
-    )
-    if resp.status_code != 200:
-        raise HTTPException(status_code=500, detail="Failed to fetch IGDB token")
-
-    data = resp.json()
-    _igdb_token = data.get("access_token")
-    _igdb_token_expiry = time.time() + data.get("expires_in", 0) - 60
-
-    if not _igdb_token:
-        raise HTTPException(status_code=500, detail="IGDB token is missing")
-
-    return _igdb_token
+def _result(family: Family) -> dict:
+    g = family.primary
+    released = from_unix(g.get("first_release_date"))
+    return {
+        "id": g["id"],
+        "ids": family.ids,  # every entry found for this game, to recognise one that's already in the library
+        "systems": suggest(family.platforms),  # what those entries came out on, for the picker
+        "title": g.get("name"),
+        "year": int(released[:4]) if released else None,
+        "popularity": max(m.get("hypes") or 0 for m in family.members),
+        "genres": [genre["name"] for genre in g.get("genres") or []],
+        "rating": round(g["rating"], 1) if g.get("rating") else None,
+        "poster": f"https://images.igdb.com/igdb/image/upload/t_cover_big/{g['cover']['image_id']}.jpg"
+                  if g.get("cover") else None,
+    }
 
 
 async def _search_games(query: str):
-    token = await _get_igdb_token()
-
-    headers = {
-        "Client-ID": IGDB_CLIENT_ID,
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/json",
-        "Content-Type": "text/plain",
-    }
-
-    # Request name, release date, genres, rating, and cover
-    body = f'''
-        search "{query}";
-        fields id,name,first_release_date,hypes,genres.name,rating,cover.image_id;
-        limit 10;
-    '''
-
-    resp = await get_client().post(
-        "https://api.igdb.com/v4/games",
-        content=body.encode("utf-8"),
-        headers=headers
-    )
-    if resp.status_code != 200:
-        raise HTTPException(status_code=resp.status_code, detail=resp.text)
-
-    data = resp.json()
-
-    # Transform into something nicer for frontend
-    results = []
-    for g in data:
-        results.append({
-            "id": g.get("id"),
-            "title": g.get("name"),
-            "year": g.get("first_release_date"),
-            "popularity": g.get("hypes", 0),   # <- add this line
-            "genres": [genre["name"] for genre in g.get("genres", [])] if g.get("genres") else [],
-            "rating": round(g["rating"], 1) if g.get("rating") else None,
-            "poster": f"https://images.igdb.com/igdb/image/upload/t_cover_big/{g['cover']['image_id']}.jpg"
-                      if g.get("cover") else None
-        })
-
-    return results
+    return [_result(f) for f in (await search_families(query))[:MAX_RESULTS]]
 
 
 @router.get("/search/game")
-async def search_games(query: str):
+async def search_games(query: str = Query(..., min_length=2, max_length=200)):
+    """One result per game: its editions, ports and remasters are folded into it."""
     return await _search_cache.get_or_load((query.strip().casefold(),), lambda: _search_games(query))
+
+
+@router.get("/game/{igdb_id}/systems")
+async def game_systems(igdb_id: int) -> list[str]:
+    """Keys of the systems any version of this game came out on (see GET /games/systems)."""
+    family = await family_of(igdb_id)
+    if not family:
+        raise HTTPException(404, "Game not found in IGDB")
+    return suggest(family.platforms)

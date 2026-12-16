@@ -180,6 +180,7 @@
   $: visible = filterEntries(sorted, libraryFilter);
   $: tabStatus = tabStatusOf(activeTab, status);
   $: counts = Object.fromEntries(tabs.map((t) => [t.key, lists[t.sources[0]] ? entriesFor(t, lists).length : null]));
+  $: gamesToSort = (lists.games ?? []).filter((g) => !g.played_on?.length).length; // TEMP(game-migration)
   $: mixed = activeTab.sources.length > 1; // Documentaries: say which are films and which are series
 
   function onItemAdded(e: CustomEvent<{ type: string }>) {
@@ -263,6 +264,14 @@
       </select>
     </div>
   </div>
+
+  <!-- TEMP(game-migration) -->
+  {#if activeTab.key === "games" && gamesToSort}
+    <a href="/game-migration" class="relative z-10 mx-3 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/40 bg-blue-950/70 px-4 py-3 text-sm hover:bg-blue-900/70 sm:mx-4 md:mx-6">
+      <span>{gamesToSort} {gamesToSort === 1 ? "game doesn't" : "games don't"} say where you played {gamesToSort === 1 ? "it" : "them"} yet.</span>
+      <span class="font-semibold text-blue-300">Sort them out →</span>
+    </a>
+  {/if}
 
   <!-- Grid section -->
   <section

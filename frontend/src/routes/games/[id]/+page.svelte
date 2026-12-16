@@ -4,12 +4,27 @@
   import DetailMissing from "$lib/components/DetailMissing.svelte";
   import BackButton from "$lib/components/BackButton.svelte";
   import Lightbox from "$lib/components/Lightbox.svelte";
+  import GameSystemsDialog from "$lib/components/GameSystemsDialog.svelte";
+  import { apiFetch, errorMessage } from "$lib/api";
+  import { systems, systemLabels } from "$lib/games";
   import { igdb, onImgError } from "$lib/img";
+  import { toast } from "$lib/toast";
   import { formatDate, formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
 
   export let data: any;
   $: game = data.item;
   let activeTab = "Details";
+
+  let editingSystems = false;
+  async function saveSystems(played_on: string[]) {
+    const res = await apiFetch(`/games/${game._id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ played_on }),
+    });
+    if (!res.ok) throw new Error(await errorMessage(res, "Couldn't save. Try again."));
+    data = { ...data, item: await res.json() };
+    editingSystems = false;
+    toast("Saved", "success");
+  }
 
   let showLightbox = false;
   let currentIndex = 0;
@@ -76,6 +91,17 @@
       {#if activeTab === "Details"}
         <div class="bg-gray-800 p-4 sm:p-6 md:p-8 rounded-lg shadow-lg space-y-4 animate-fadeIn">
           <h1 class="text-xl sm:text-2xl md:text-3xl font-bold">{game.title} {#if game.year}<span class="text-gray-400 text-lg md:text-xl">({game.year})</span>{/if}</h1>
+          <p class="flex flex-wrap items-center gap-2 text-sm">
+            <strong>Played on:</strong>
+            {#each systemLabels(game.played_on, $systems) as label}
+              <span class="rounded bg-blue-600/80 px-2 py-0.5 text-xs">{label}</span>
+            {:else}
+              <span class="text-gray-400">not set</span>
+            {/each}
+            <button type="button" class="px-1 py-1 text-blue-400 hover:underline" on:click={() => (editingSystems = true)}>
+              {game.played_on?.length ? "Change" : "Choose"}
+            </button>
+          </p>
           <p class="text-gray-300">{game.summary || "No summary available."}</p>
           <div class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 sm:gap-4 mt-4 max-sm:text-sm text-sm">
             <p><strong>Released:</strong> {formatDate(game.release_date) || game.year || "-"}</p>
@@ -177,6 +203,18 @@
       {/if}
     </div>
   </div>
+
+  {#if editingSystems}
+    <GameSystemsDialog
+      igdbId={game.igdb_id}
+      title={game.title}
+      year={game.year}
+      cover={game.cover ? igdb(game.cover, "t_cover_big") : null}
+      selected={game.played_on ?? []}
+      save={saveSystems}
+      on:close={() => (editingSystems = false)}
+    />
+  {/if}
 
   <!-- Lightbox -->
   {#if showLightbox}
