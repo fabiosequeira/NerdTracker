@@ -1,7 +1,10 @@
+from beanie import PydanticObjectId
+from pymongo import IndexModel
 from beanie import Document
 from typing import Optional, List, Dict
 
 class Comic(Document):
+    owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
     comicvine_id: Optional[int] = None
     title: str
     year: Optional[int] = None
@@ -15,4 +18,4 @@ class Comic(Document):
     
     class Settings:
         name = "comics"
-        indexes = ["comicvine_id"]
+        indexes = ["comicvine_id", "owner_id", IndexModel([("owner_id", 1), ("comicvine_id", 1)])]

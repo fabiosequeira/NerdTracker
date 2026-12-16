@@ -1,9 +1,11 @@
 """Backup & restore: the whole database as one JSON file.
 
+Admins only. (Each user can export / import their own library: see routes/library.py.)
+
 GET  /backup/export   -> every collection in the NerdTracker database, every document, every
-                         field (episodes, trophies, screenshots, the books' internal catalog keys,
-                         timestamps... not just what the home page shows), plus each collection's
-                         index definitions.
+                         field: all users (with their password hashes, so accounts come back as
+                         they were), profile pictures, every library, the books' internal catalog
+                         keys, plus each collection's index definitions. Login sessions are left out.
 POST /backup/import   -> restore such a file (the raw JSON file as the request body).
        ?mode=replace  (default) each collection in the file is emptied, then refilled from the file
        ?mode=merge    documents are upserted by _id; anything not in the file is kept
@@ -28,12 +30,15 @@ import re
 
 from bson import json_util
 from bson.json_util import JSONOptions, JSONMode
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pymongo import ReplaceOne
 
+from app.core.auth import admin_user
 from app.core.listing import _raw_collection
 from app.models.movie import Movie
+from app.models.user import User
+from app.routes.library import read_body
 
 router = APIRouter(prefix="/backup", tags=["backup"])
 
@@ -42,6 +47,7 @@ VERSION = 1
 _JSON = JSONOptions(json_mode=JSONMode.RELAXED, tz_aware=True)
 _VALID_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 _BATCH = 500
+SKIP = {"sessions"}  # logins are never exported or restored
 
 
 def _database():
@@ -50,11 +56,11 @@ def _database():
 
 
 async def _user_collections(db) -> list[str]:
-    return sorted(n for n in await db.list_collection_names() if not n.startswith("system."))
+    return sorted(n for n in await db.list_collection_names() if not n.startswith("system.") and n not in SKIP)
 
 
 @router.get("/export")
-async def export_backup():
+async def export_backup(_: User = Depends(admin_user)):
     db = _database()
     collections, indexes, counts = {}, {}, {}
     for name in await _user_collections(db):
@@ -119,17 +125,22 @@ def _parse(raw: bytes) -> dict:
         ids = [d["_id"] for d in docs]
         if len(set(map(str, ids))) != len(ids):
             raise HTTPException(400, f"Collection {name!r} has duplicate _id values.")
+    if "users" in collections and not any(u.get("is_admin") for u in collections["users"]):
+        raise HTTPException(400, "The backup's user list has no admin: restoring it would lock everyone out.")
     return data
 
 
 @router.post("/import")
-async def import_backup(request: Request, mode: str = Query("replace", pattern="^(replace|merge)$")):
+async def import_backup(request: Request, mode: str = Query("replace", pattern="^(replace|merge)$"),
+                        me: User = Depends(admin_user)):
     # Everything is parsed and validated before the database is touched.
-    data = _parse(await request.body())
+    data = _parse(await read_body(request))
     db = _database()
     result = {}
 
     for name, docs in data["collections"].items():
+        if name in SKIP:
+            continue
         coll = db[name]
         if mode == "replace":
             # delete_many (not drop) keeps the collection's indexes
@@ -157,4 +168,14 @@ async def import_backup(request: Request, mode: str = Query("replace", pattern="
             except Exception as e:  # an index problem must not undo a restore that already happened
                 print(f"backup import: couldn't recreate index {spec.get('name')} on {name}: {e}")
 
-    return {"mode": mode, "exported_at": data.get("exported_at"), "collections": result}
+    # A backup from before users existed has items without an owner: they go to the owner admin
+    # (or you, if the restored user list has no owner).
+    from app.services.users import adopt_unowned_data, library_owner
+
+    owner = await library_owner()
+    await adopt_unowned_data(owner.id if owner else me.id)
+
+    # If the restore replaced the user list and your account isn't in it, you have to log in again.
+    still_me = await User.get(me.id)
+    return {"mode": mode, "exported_at": data.get("exported_at"), "collections": result,
+            "relogin": still_me is None}

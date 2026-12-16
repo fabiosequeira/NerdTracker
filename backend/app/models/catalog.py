@@ -51,6 +51,8 @@ class CatalogFields(BaseModel):
     sources: list[SourceRef] = []
     field_sources: dict[str, str] = {}
 
+    owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
+
     # personal (user-owned) ----------------------------------------------------------------------
     personal_rating: Optional[float] = None  # 0.5 .. 5 in half-star steps
     notes: Optional[str] = None

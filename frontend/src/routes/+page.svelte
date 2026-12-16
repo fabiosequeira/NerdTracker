@@ -7,7 +7,7 @@
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
   import MediaCard from "$lib/components/MediaCard.svelte";
   import CatalogCard from "$lib/components/CatalogCard.svelte";
-  import { API_BASE, fetchList, getCachedList, setCachedList } from "$lib/api";
+  import { apiFetch, fetchList, getCachedList, setCachedList } from "$lib/api";
   import { DEFAULT_TAB, ENDPOINTS, LIBRARY, belongsTo, tabByKey, type Endpoint, type LibraryTab } from "$lib/library";
   import { releaseKey } from "$lib/media";
   import { toast } from "$lib/toast";
@@ -42,7 +42,7 @@
     if (!id) return toast("Couldn't delete: this item has no ID.", "error");
     if (!confirm(`Remove "${item.title}" from your library?`)) return;
     try {
-      const res = await fetch(`${API_BASE}/${endpoint}/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/${endpoint}/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(String(res.status));
       const remaining = (lists[endpoint] ?? []).filter((i) => (i._id || i.id) !== id);
       lists = { ...lists, [endpoint]: remaining };
@@ -195,6 +195,7 @@
 
   <!-- Header -->
   <header class="relative z-50 px-4 pt-5 pb-4 sm:p-6 text-center">
+    <!-- the account menu (profile picture) sits in the top-right corner, from the root layout -->
     <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold mb-3 sm:mb-4 text-blue-400">NerdTracker</h1>
     <SearchBar on:itemAdded={onItemAdded} />
   </header>
@@ -300,7 +301,4 @@
     {/if}
   </section>
 
-  <footer class="relative z-10 pb-8 text-center text-sm">
-    <a href="/backup" class="text-gray-500 hover:text-blue-400 hover:underline">Backup &amp; restore</a>
-  </footer>
 </main>

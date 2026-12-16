@@ -3,7 +3,10 @@ from fastapi import APIRouter, HTTPException
 from beanie import PydanticObjectId
 from app.models.show import Show
 from app.core.http import get_client
+from fastapi import Depends
 from app.core.listing import list_documents
+from app.core.auth import current_user
+from app.models.user import User
 from app.core.dates import clean_iso
 from app.utils.tmdb_episodes import fetch_season_episodes
 import os
@@ -31,16 +34,16 @@ LIST_EXCLUDE = (
 
 
 @router.get("/", response_model=list[Show])
-async def list_shows(full: bool = False):
-    return await list_documents(Show, LIST_EXCLUDE, full)
+async def list_shows(full: bool = False, user: User = Depends(current_user)):
+    return await list_documents(Show, LIST_EXCLUDE, full, owner_id=user.id)
 
 
 @router.post("/", response_model=Show)
-async def add_show(tmdb_id: int):
+async def add_show(tmdb_id: int, user: User = Depends(current_user)):
     if not TMDB_API_KEY:
         raise RuntimeError("TMDB_API_KEY environment variable is not configured")
     # Prevent duplicate shows.
-    existing = await Show.find_one(Show.tmdb_id == tmdb_id)
+    existing = await Show.find_one({"owner_id": user.id, "tmdb_id": tmdb_id})
     if existing:
         raise HTTPException(
             status_code=400,
@@ -134,15 +137,15 @@ async def add_show(tmdb_id: int):
         "in_production": details.get("in_production", False),
     }
 
-    show = Show(**payload)
+    show = Show(**payload, owner_id=user.id)
     await show.insert()
 
     return show
 
 
 @router.delete("/{show_id}")
-async def delete_show(show_id: PydanticObjectId):
-    show = await Show.get(show_id)
+async def delete_show(show_id: PydanticObjectId, user: User = Depends(current_user)):
+    show = await Show.find_one({"_id": show_id, "owner_id": user.id})
 
     if not show:
         raise HTTPException(
@@ -156,8 +159,8 @@ async def delete_show(show_id: PydanticObjectId):
 
 
 @router.get("/{show_id}", response_model=Show)
-async def get_show(show_id: PydanticObjectId):
-    show = await Show.get(show_id)
+async def get_show(show_id: PydanticObjectId, user: User = Depends(current_user)):
+    show = await Show.find_one({"_id": show_id, "owner_id": user.id})
 
     if not show:
         raise HTTPException(

@@ -3,7 +3,10 @@ from beanie import PydanticObjectId
 from app.models.manga import Manga
 from app.core.cache import TTLCache
 from app.core.http import get_client
+from fastapi import Depends
 from app.core.listing import list_documents
+from app.core.auth import current_user
+from app.models.user import User
 from app.core.dates import from_parts
 import re
 from html import unescape
@@ -82,14 +85,14 @@ async def search_manga(query: str):
 LIST_EXCLUDE = ("summary", "banner_image", "trailer_site", "trailer_id", "trailer_thumbnail")
 
 @router.get("/", response_model=list[Manga])
-async def list_manga(full: bool = False):
-    return await list_documents(Manga, LIST_EXCLUDE, full)
+async def list_manga(full: bool = False, user: User = Depends(current_user)):
+    return await list_documents(Manga, LIST_EXCLUDE, full, owner_id=user.id)
 
 @router.post("/", response_model=Manga)
-async def add_manga(anilist_id: int):
+async def add_manga(anilist_id: int, user: User = Depends(current_user)):
 
     # check for existing
-    existing = await Manga.find_one(Manga.anilist_id == anilist_id)
+    existing = await Manga.find_one({"owner_id": user.id, "anilist_id": anilist_id})
     if existing:
         raise HTTPException(status_code=400, detail="Manga already exists")
 
@@ -164,22 +167,22 @@ async def add_manga(anilist_id: int):
         "country_of_origin": media.get("countryOfOrigin"),
     }
 
-    manga = Manga(**payload)
+    manga = Manga(**payload, owner_id=user.id)
     await manga.insert()
     return manga
 
 
 @router.delete("/{manga_id}")
-async def delete_manga(manga_id: PydanticObjectId):
-    manga = await Manga.get(manga_id)
+async def delete_manga(manga_id: PydanticObjectId, user: User = Depends(current_user)):
+    manga = await Manga.find_one({"_id": manga_id, "owner_id": user.id})
     if not manga:
         raise HTTPException(status_code=404, detail="Manga not found")
     await manga.delete()
     return {"message": f"Manga {manga.title} deleted ✅"}
 
 @router.get("/{manga_id}", response_model=Manga)
-async def get_manga(manga_id: PydanticObjectId):
-    manga = await Manga.get(manga_id)
+async def get_manga(manga_id: PydanticObjectId, user: User = Depends(current_user)):
+    manga = await Manga.find_one({"_id": manga_id, "owner_id": user.id})
     if not manga:
         raise HTTPException(status_code=404, detail="Manga not found")
     return manga

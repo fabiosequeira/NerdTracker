@@ -13,4 +13,4 @@ class Audiobook(CatalogFields, Document):
 
     class Settings:
         name = "audiobooks"
-        indexes = ["isbn_13", "isbn_10", "asin", "added_at"]
+        indexes = ["owner_id", "isbn_13", "isbn_10", "asin", "added_at"]

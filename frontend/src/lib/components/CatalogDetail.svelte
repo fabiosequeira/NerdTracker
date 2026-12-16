@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Detail page for a Book or an Audiobook. It is a personal vault entry: bibliographic facts +
 	// the user's own rating / notes / finished date. No progress tracking of any kind.
-	import { API_BASE } from '$lib/api';
+	import { apiFetch } from '$lib/api';
 	import ParticleBackground from '$lib/components/ParticleBackground.svelte';
 	import CoverImage from '$lib/components/CoverImage.svelte';
 	import StarRating from '$lib/components/StarRating.svelte';
@@ -48,7 +48,7 @@
 		saving = true;
 		personalMsg = '';
 		try {
-			const res = await fetch(`${API_BASE}/${endpoint}/${item._id}`, {
+			const res = await apiFetch(`/${endpoint}/${item._id}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(patch)
@@ -86,7 +86,7 @@
 		refreshMsg = '';
 		refreshIssues = [];
 		try {
-			const res = await fetch(`${API_BASE}/${endpoint}/${item._id}/refresh`, { method: 'POST' });
+			const res = await apiFetch(`/${endpoint}/${item._id}/refresh`, { method: 'POST' });
 			const body = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Refresh failed');
 			item = body.item;

@@ -2,7 +2,10 @@ from fastapi import APIRouter, HTTPException
 from beanie import PydanticObjectId
 from app.models.anime import Anime
 from app.core.http import get_client
+from fastapi import Depends
 from app.core.listing import list_documents
+from app.core.auth import current_user
+from app.models.user import User
 from app.core.dates import clean_iso
 from app.utils.tmdb_episodes import fetch_season_episodes
 import os
@@ -21,18 +24,18 @@ LIST_EXCLUDE = ("episodes_list", "overview", "backdrop", "videos", "images")
 
 
 @router.get("/", response_model=list[Anime])
-async def list_animes(full: bool = False):
-    return await list_documents(Anime, LIST_EXCLUDE, full)
+async def list_animes(full: bool = False, user: User = Depends(current_user)):
+    return await list_documents(Anime, LIST_EXCLUDE, full, owner_id=user.id)
 
 
 @router.post("/", response_model=Anime)
-async def add_anime(tmdb_id: int):
+async def add_anime(tmdb_id: int, user: User = Depends(current_user)):
     
     if not TMDB_API_KEY:
         raise RuntimeError("TMDB_API_KEY environment variable is not configured")
     
     #check for existing anime
-    existing = await Anime.find_one(Anime.tmdb_id == tmdb_id)
+    existing = await Anime.find_one({"owner_id": user.id, "tmdb_id": tmdb_id})
     if existing:
         raise HTTPException(status_code=400, detail="Anime already exists")
     
@@ -85,14 +88,14 @@ async def add_anime(tmdb_id: int):
         "in_production": details.get("in_production", False),
     }
 
-    anime = Anime(**payload)
+    anime = Anime(**payload, owner_id=user.id)
     await anime.insert()
     return anime
 
 
 @router.delete("/{anime_id}")
-async def delete_anime(anime_id: PydanticObjectId):
-    anime = await Anime.get(anime_id)
+async def delete_anime(anime_id: PydanticObjectId, user: User = Depends(current_user)):
+    anime = await Anime.find_one({"_id": anime_id, "owner_id": user.id})
     if not anime:
         raise HTTPException(status_code=404, detail="Anime not found")
     await anime.delete()
@@ -100,8 +103,8 @@ async def delete_anime(anime_id: PydanticObjectId):
 
 
 @router.get("/{anime_id}", response_model=Anime)
-async def get_anime(anime_id: PydanticObjectId):
-    anime = await Anime.get(anime_id)
+async def get_anime(anime_id: PydanticObjectId, user: User = Depends(current_user)):
+    anime = await Anime.find_one({"_id": anime_id, "owner_id": user.id})
     if not anime:
         raise HTTPException(status_code=404, detail="Anime not found")
     return anime

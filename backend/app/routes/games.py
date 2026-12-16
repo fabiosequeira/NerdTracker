@@ -3,7 +3,10 @@ from beanie import PydanticObjectId
 from app.models.game import Game, Trophy
 from typing import List, Optional
 from app.core.http import get_client
+from fastapi import Depends
 from app.core.listing import list_documents
+from app.core.auth import current_user
+from app.models.user import User
 from app.core.dates import from_unix
 import os
 import time
@@ -54,17 +57,18 @@ LIST_EXCLUDE = (
 
 
 @router.get("/", response_model=list[Game])
-async def list_games(full: bool = False):
-    return await list_documents(Game, LIST_EXCLUDE, full)
+async def list_games(full: bool = False, user: User = Depends(current_user)):
+    return await list_documents(Game, LIST_EXCLUDE, full, owner_id=user.id)
 
 
 @router.post("/", response_model=Game)
 async def add_game(    
     igdb_id: int = Query(..., description="IGDB game ID"),
-    trophies: Optional[List[Trophy]] = Body(None, description="Optional list of trophies")
+    trophies: Optional[List[Trophy]] = Body(None, description="Optional list of trophies"),
+    user: User = Depends(current_user)
 ):
     #chek for existing game
-    existing = await Game.find_one(Game.igdb_id == igdb_id)
+    existing = await Game.find_one({"owner_id": user.id, "igdb_id": igdb_id})
     if existing:
         raise HTTPException(status_code=400, detail="Game already exists")
     
@@ -140,15 +144,15 @@ where id = {igdb_id};
         "storyline": details.get("storyline"),
     }
 
-    game = Game(**payload)
+    game = Game(**payload, owner_id=user.id)
     await game.insert()
     return game
 
 
 
 @router.delete("/{game_id}")
-async def delete_game(game_id: PydanticObjectId):
-    game = await Game.get(game_id)
+async def delete_game(game_id: PydanticObjectId, user: User = Depends(current_user)):
+    game = await Game.find_one({"_id": game_id, "owner_id": user.id})
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
     await game.delete()
@@ -157,8 +161,8 @@ async def delete_game(game_id: PydanticObjectId):
 
 
 @router.get("/{game_id}", response_model=Game)
-async def get_game(game_id: PydanticObjectId):
-    game = await Game.get(game_id)
+async def get_game(game_id: PydanticObjectId, user: User = Depends(current_user)):
+    game = await Game.find_one({"_id": game_id, "owner_id": user.id})
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
     return game

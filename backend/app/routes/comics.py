@@ -3,7 +3,10 @@ from beanie import PydanticObjectId
 from app.models.comic import Comic
 from app.core.cache import TTLCache
 from app.core.http import get_client
+from fastapi import Depends
 from app.core.listing import list_documents
+from app.core.auth import current_user
+from app.models.user import User
 from app.core.dates import clean_iso
 import re
 from html import unescape
@@ -111,14 +114,14 @@ LIST_EXCLUDE = ("summary", "site_detail_url", "api_detail_url")
 
 
 @router.get("/", response_model=list[Comic])
-async def list_comics(full: bool = False):
-    return await list_documents(Comic, LIST_EXCLUDE, full)
+async def list_comics(full: bool = False, user: User = Depends(current_user)):
+    return await list_documents(Comic, LIST_EXCLUDE, full, owner_id=user.id)
 
 @router.post("/", response_model=Comic)
-async def add_comic(comicvine_id: int):
+async def add_comic(comicvine_id: int, user: User = Depends(current_user)):
     
     #check for existing comic
-    existing = await Comic.find_one(Comic.comicvine_id == comicvine_id)
+    existing = await Comic.find_one({"owner_id": user.id, "comicvine_id": comicvine_id})
     if existing:
         raise HTTPException(status_code=400, detail="Comic already exists")
     
@@ -160,21 +163,21 @@ async def add_comic(comicvine_id: int):
 
     }
     
-    comic = Comic(**payload)
+    comic = Comic(**payload, owner_id=user.id)
     await comic.insert()
     return comic
 
 @router.delete("/{comic_id}")
-async def delete_comic(comic_id: PydanticObjectId):
-    comic = await Comic.get(comic_id)
+async def delete_comic(comic_id: PydanticObjectId, user: User = Depends(current_user)):
+    comic = await Comic.find_one({"_id": comic_id, "owner_id": user.id})
     if not comic:
         raise HTTPException(status_code=404, detail="Comic not found")
     await comic.delete()
     return {"message": f"Comic {comic.title} deleted ✅"}
 
 @router.get("/{comic_id}", response_model=Comic)
-async def get_comic(comic_id: PydanticObjectId):
-    comic = await Comic.get(comic_id)
+async def get_comic(comic_id: PydanticObjectId, user: User = Depends(current_user)):
+    comic = await Comic.find_one({"_id": comic_id, "owner_id": user.id})
     if not comic:
         raise HTTPException(status_code=404, detail="Comic not found")
     return comic

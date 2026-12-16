@@ -1,3 +1,5 @@
+from beanie import PydanticObjectId
+from pymongo import IndexModel
 from beanie import Document
 from typing import Optional, List, Dict
 from pydantic import BaseModel
@@ -11,6 +13,7 @@ class Episode(BaseModel):
     air_date: Optional[str] = None
     still: Optional[str] = None
 class Anime(Document):
+    owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
     tmdb_id: Optional[int] = None    
     title: str
     year: Optional[int] = None
@@ -33,4 +36,4 @@ class Anime(Document):
 
     class Settings:
         name = "anime"
-        indexes = ["tmdb_id"]
+        indexes = ["tmdb_id", "owner_id", IndexModel([("owner_id", 1), ("tmdb_id", 1)])]

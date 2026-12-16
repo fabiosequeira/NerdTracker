@@ -1,3 +1,5 @@
+from beanie import PydanticObjectId
+from pymongo import IndexModel
 from beanie import Document
 from pydantic import BaseModel
 from typing import Optional, List
@@ -11,6 +13,7 @@ class Trophy(BaseModel):
     date_unlocked: Optional[str] = None  # ISO format
 
 class Game(Document):
+    owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
     igdb_id: int
     title: str
     year: Optional[int] = None
@@ -38,4 +41,4 @@ class Game(Document):
     trophies: List[Trophy] = []
     class Settings:
         name = "games"
-        indexes = ["igdb_id"]
+        indexes = ["igdb_id", "owner_id", IndexModel([("owner_id", 1), ("igdb_id", 1)])]

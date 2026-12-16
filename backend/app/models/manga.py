@@ -1,9 +1,12 @@
+from beanie import PydanticObjectId
+from pymongo import IndexModel
 from beanie import Document
 from typing import Optional, List, Dict
 
 from pydantic.v1 import Field
 
 class Manga(Document):
+    owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
     anilist_id: Optional[int] = None
     title: str
     title_native: Optional[str] = None
@@ -23,4 +26,4 @@ class Manga(Document):
     
     class Settings:
         name = "manga"
-        indexes = ["anilist_id"]
+        indexes = ["anilist_id", "owner_id", IndexModel([("owner_id", 1), ("anilist_id", 1)])]

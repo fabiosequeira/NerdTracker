@@ -20,10 +20,12 @@ def _raw_collection(model: Type[Document]):
     return getter()
 
 
-async def list_documents(model: Type[D], heavy_fields: Iterable[str], full: bool = False) -> List[D]:
+async def list_documents(model: Type[D], heavy_fields: Iterable[str], full: bool = False, *, owner_id) -> List[D]:
+    """One user's items. `owner_id` is required (keyword-only) so no route can list everyone's."""
+    query = {"owner_id": owner_id}
     if full:
-        return await model.find_all().to_list()
+        return await model.find(query).to_list()
 
     projection = {field: 0 for field in heavy_fields}
-    raw_docs = await _raw_collection(model).find({}, projection).to_list(length=None)
+    raw_docs = await _raw_collection(model).find(query, projection).to_list(length=None)
     return [model.model_validate(doc) for doc in raw_docs]

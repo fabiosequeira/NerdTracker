@@ -10,4 +10,4 @@ class Book(CatalogFields, Document):
 
     class Settings:
         name = "books"
-        indexes = ["isbn_13", "isbn_10", "added_at"]
+        indexes = ["owner_id", "isbn_13", "isbn_10", "added_at"]

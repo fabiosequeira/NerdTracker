@@ -153,18 +153,21 @@ class CatalogService:
         self.claims = claim_store or MongoClaimStore()
 
     # -- helpers ---------------------------------------------------------------------------------
-    @property
-    def _prefix(self) -> str:
-        return f"{self.kind}:"
+    def _prefix(self, owner_id) -> str:
+        # Claim keys are per library ("<user id>:book:isbn13:978..."): the same edition can be in
+        # several users' libraries, but only once in each. Never claim without an owner.
+        if not owner_id:
+            raise ValueError("claim keys need an owner")
+        return f"{owner_id}:{self.kind}:"
 
-    
-    def _keys_for(self, rec: MergedRecord | Document) -> list[str]:
+    def _keys_for(self, rec: MergedRecord | Document, owner_id) -> list[str]:
         def g(f: str, default: Any = None) -> Any:
             value = getattr(rec, f, None)
             return default if value is None else value
 
+        prefix = self._prefix(owner_id)
         return [
-            self._prefix + k
+            prefix + k
             for k in identity_keys(
                 self.kind,
                 isbn_13=g("isbn_13"),
@@ -187,15 +190,16 @@ class CatalogService:
     async def _exists(self, doc_id: str) -> bool:
         return await self.model.get(PydanticObjectId(doc_id)) is not None
 
-    def _identifier_keys_from_request(self, ids: dict[str, str]) -> list[str]:
+    def _identifier_keys_from_request(self, ids: dict[str, str], owner_id) -> list[str]:
+        prefix = self._prefix(owner_id)
         keys = []
         if ids.get("isbn_13"):
-            keys.append(f"{self._prefix}isbn13:{ids['isbn_13']}")
+            keys.append(f"{prefix}isbn13:{ids['isbn_13']}")
         if ids.get("asin"):
-            keys.append(f"{self._prefix}asin:{ids['asin']}")
+            keys.append(f"{prefix}asin:{ids['asin']}")
         for k in ("google_books", "open_library_edition", "hardcover_edition", "itunes"):
             if ids.get(k):
-                keys.append(f"{self._prefix}{k}:{ids[k]}")
+                keys.append(f"{prefix}{k}:{ids[k]}")
         return keys
 
     async def _already(self, keys: list[str]) -> Optional[str]:
@@ -228,10 +232,10 @@ class CatalogService:
         return ids
 
     # -- add -------------------------------------------------------------------------------------
-    async def add(self, agg: MetadataAggregator, raw_identifiers: dict[str, str]) -> tuple[Document, dict]:
+    async def add(self, agg: MetadataAggregator, raw_identifiers: dict[str, str], owner_id) -> tuple[Document, dict]:
         ids = validate_identifiers(self.kind, raw_identifiers)
 
-        existing = await self._already(self._identifier_keys_from_request(ids))
+        existing = await self._already(self._identifier_keys_from_request(ids, owner_id))
         if existing:  # cheap early exit, before any provider traffic
             raise AlreadyInLibrary("This item is already in your library", existing_id=existing)
 
@@ -246,13 +250,13 @@ class CatalogService:
         doc_id = ObjectId()
         fields = merged.model_dump(include=set(metadata_fields(self.kind)) | {"level"})
         doc = self.model(
-            id=doc_id, **fields,
+            id=doc_id, **fields, owner_id=owner_id,
             sources=merged.sources, field_sources=merged.field_sources,
             metadata_refreshed_at=utcnow(),
         )
 
         try:
-            await claim_keys(self.claims, self._keys_for(merged), str(doc_id), doc_exists=self._exists, now=utcnow)
+            await claim_keys(self.claims, self._keys_for(merged, owner_id), str(doc_id), doc_exists=self._exists, now=utcnow)
         except AlreadyClaimed as exc:
             raise AlreadyInLibrary(
                 "This item is already in your library" if not exc.in_progress else "This item is being added right now",
@@ -315,7 +319,7 @@ class CatalogService:
 
         warnings: list[str] = []
         _, conflicts = await claim_keys(
-            self.claims, self._keys_for(merged), str(doc.id), doc_exists=self._exists, now=utcnow, tolerate_conflicts=True)
+            self.claims, self._keys_for(merged, doc.owner_id), str(doc.id), doc_exists=self._exists, now=utcnow, tolerate_conflicts=True)
         if conflicts:
             warnings.append("some identifiers of this item are already used by another item in your library")
 

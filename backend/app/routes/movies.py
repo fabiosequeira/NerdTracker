@@ -2,7 +2,10 @@ from fastapi import APIRouter, HTTPException
 from beanie import PydanticObjectId
 from app.models.movie import Movie
 from app.core.http import get_client
+from fastapi import Depends
 from app.core.listing import list_documents
+from app.core.auth import current_user
+from app.models.user import User
 from app.core.dates import clean_iso
 import os
 from dotenv import load_dotenv
@@ -19,15 +22,15 @@ LIST_EXCLUDE = ("overview", "backdrop", "videos", "images")
 
 
 @router.get("/", response_model=list[Movie])
-async def list_movies(full: bool = False):
-    return await list_documents(Movie, LIST_EXCLUDE, full)
+async def list_movies(full: bool = False, user: User = Depends(current_user)):
+    return await list_documents(Movie, LIST_EXCLUDE, full, owner_id=user.id)
 
 
 @router.post("/", response_model=Movie)
-async def add_movie(tmdb_id: int):
+async def add_movie(tmdb_id: int, user: User = Depends(current_user)):
     
     #check for existing movie
-    existing = await Movie.find_one(Movie.tmdb_id == tmdb_id)
+    existing = await Movie.find_one({"owner_id": user.id, "tmdb_id": tmdb_id})
     if existing:
         raise HTTPException(status_code=400, detail="Movie already exists")
     
@@ -70,14 +73,14 @@ async def add_movie(tmdb_id: int):
         "poster": f"https://image.tmdb.org/t/p/w780{details['poster_path']}" if details.get("poster_path") else None
     }
 
-    movie = Movie(**payload)
+    movie = Movie(**payload, owner_id=user.id)
     await movie.insert()
     return movie
 
 
 @router.delete("/{movie_id}")
-async def delete_movie(movie_id: PydanticObjectId):
-    movie = await Movie.get(movie_id)
+async def delete_movie(movie_id: PydanticObjectId, user: User = Depends(current_user)):
+    movie = await Movie.find_one({"_id": movie_id, "owner_id": user.id})
     if not movie:
         raise HTTPException(status_code=404, detail="Movie not found")
     await movie.delete()
@@ -85,8 +88,8 @@ async def delete_movie(movie_id: PydanticObjectId):
 
 
 @router.get("/{movie_id}", response_model=Movie)
-async def get_movie(movie_id: PydanticObjectId):
-    movie = await Movie.get(movie_id)
+async def get_movie(movie_id: PydanticObjectId, user: User = Depends(current_user)):
+    movie = await Movie.find_one({"_id": movie_id, "owner_id": user.id})
     if not movie:
         raise HTTPException(status_code=404, detail="Movie not found")
     return movie

@@ -1,7 +1,10 @@
+from beanie import PydanticObjectId
+from pymongo import IndexModel
 from beanie import Document
 from typing import Optional, List, Dict
 
 class Movie(Document):
+    owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
     title: str
     year: Optional[int] = None
     release_date: Optional[str] = None  # 'YYYY-MM-DD' (or 'YYYY-MM' / 'YYYY'); '' = source has none
@@ -21,4 +24,4 @@ class Movie(Document):
 
     class Settings:
         name = "movies"
-        indexes = ["tmdb_id"]
+        indexes = ["tmdb_id", "owner_id", IndexModel([("owner_id", 1), ("tmdb_id", 1)])]

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, tick } from "svelte";
-  import { API_BASE, getCachedList } from "$lib/api";
+  import { apiFetch, getCachedList } from "$lib/api";
   import { toast } from "$lib/toast";
   import { tmdb, onImgError } from "$lib/img";
   import { ASIN_LIKE, ISBN_LIKE, formatRuntime, peopleLine } from "$lib/media";
@@ -106,7 +106,7 @@
     await Promise.all(
       sourcesFor(q).map(async ({ type, path }) => {
         try {
-          const res = await fetch(`${API_BASE}/${path}?query=${encodeURIComponent(q)}`, { signal });
+          const res = await apiFetch(`/${path}?query=${encodeURIComponent(q)}`, { signal });
           const body = res.ok ? await res.json() : null;
           // Books/Audiobooks answer { results, providers }; the older sources answer a plain list
           const data = Array.isArray(body) ? body : body?.results;
@@ -166,7 +166,7 @@
 
       if (isCatalog(item.type)) {
         // The server re-fetches and merges the metadata from these identifiers itself.
-        res = await fetch(`${API_BASE}/${endpoint}/`, {
+        res = await apiFetch(`/${endpoint}/`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ identifiers: item.identifiers })
@@ -176,14 +176,14 @@
           return;
         }
       } else if (item.type === "Game") {
-        res = await fetch(`${API_BASE}/${endpoint}/?igdb_id=${item.id}`, { method: "POST" });
+        res = await apiFetch(`/${endpoint}/?igdb_id=${item.id}`, { method: "POST" });
       } else if (item.type === "Comic") {
-        res = await fetch(`${API_BASE}/comics/?comicvine_id=${item.id}`, { method: "POST" });
+        res = await apiFetch(`/comics/?comicvine_id=${item.id}`, { method: "POST" });
       } else if (item.type === "Manga") {
-        res = await fetch(`${API_BASE}/manga/?anilist_id=${item.id}`, { method: "POST" });
+        res = await apiFetch(`/manga/?anilist_id=${item.id}`, { method: "POST" });
       } else {
         // Movies, Shows, Anime
-        res = await fetch(`${API_BASE}/${endpoint}/?tmdb_id=${item.id}`, { method: "POST" });
+        res = await apiFetch(`/${endpoint}/?tmdb_id=${item.id}`, { method: "POST" });
       }
 
       if (!res.ok) {
