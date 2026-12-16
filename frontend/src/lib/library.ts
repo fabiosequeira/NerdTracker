@@ -4,6 +4,9 @@
 // their detail pages are the normal movie / show pages). The home page just files every movie or
 // show whose genres include "Documentary" (TMDb's genre, for both films and series) under this tab
 // instead of under Movies / Shows.
+//
+// Each user can switch tabs off in Settings (`me.hidden_tabs`). Switching Documentaries off files
+// them under Movies / Shows again, so nothing in the library becomes unreachable by accident.
 
 export type Endpoint =
 	| 'movies'
@@ -39,37 +42,50 @@ export const LIBRARY: LibraryTab[] = [
 	{ key: 'audiobooks', label: 'Audiobooks', noun: 'audiobooks', sources: ['audiobooks'], catalog: true }
 ];
 
-/** Every list the home page has to fetch, once each. */
-export const ENDPOINTS: Endpoint[] = [...new Set(LIBRARY.flatMap((t) => t.sources))];
+/** The tabs a user sees, given the ones they switched off. Never empty. */
+export function visibleTabs(hidden: string[] = []): LibraryTab[] {
+	const tabs = LIBRARY.filter((t) => !hidden.includes(t.key));
+	return tabs.length ? tabs : LIBRARY;
+}
 
-export const DEFAULT_TAB = LIBRARY[0];
+/** Every list these tabs need, once each. */
+export function endpointsFor(tabs: LibraryTab[]): Endpoint[] {
+	return [...new Set(tabs.flatMap((t) => t.sources))];
+}
 
-export function tabByKey(key: string | null | undefined): LibraryTab | undefined {
+export function tabByKey(key: string | null | undefined, tabs: LibraryTab[] = LIBRARY): LibraryTab | undefined {
 	if (!key) return undefined;
 	const k = key.toLowerCase();
 	// also accept the label / endpoint spellings ("Shows", "animes") so old links keep working
-	return LIBRARY.find((t) => t.key === k || t.label.toLowerCase() === k || (t.sources.length === 1 && t.sources[0] === k));
+	return tabs.find((t) => t.key === k || t.label.toLowerCase() === k || (t.sources.length === 1 && t.sources[0] === k));
 }
 
 // TMDb names the genre "Documentary" (English). The prefix match also covers localized names
 // ("Documentário", "Documental", "Documentaire") in case the API language ever changes.
 const DOC_GENRE = /^document/i;
 
-/** True for a movie / show TMDb classifies as a documentary. */
+// Search results carry TMDb's genre id instead of its name.
+const DOC_GENRE_ID = 99;
+
+/** True for a movie / show (library item or search result) TMDb classifies as a documentary. */
 export function isDocumentary(item: any): boolean {
-	return Array.isArray(item?.genres) && item.genres.some((g: unknown) => typeof g === 'string' && DOC_GENRE.test(g.trim()));
+	return (
+		Array.isArray(item?.genres) &&
+		item.genres.some((g: unknown) => g === DOC_GENRE_ID || (typeof g === 'string' && DOC_GENRE.test(g.trim())))
+	);
 }
 
-/** Does `item` (from `endpoint`) belong in `tab`? */
-export function belongsTo(tab: LibraryTab, endpoint: Endpoint, item: any): boolean {
+/** Does `item` (from `endpoint`) belong in `tab`, when these are the visible `tabs`? */
+export function belongsTo(tab: LibraryTab, endpoint: Endpoint, item: any, tabs: LibraryTab[]): boolean {
 	if (!tab.sources.includes(endpoint)) return false;
 	if (endpoint !== 'movies' && endpoint !== 'shows') return true;
-	return tab.key === 'documentaries' ? isDocumentary(item) : !isDocumentary(item);
+	if (tab.key === 'documentaries') return isDocumentary(item);
+	return !isDocumentary(item) || !tabs.some((t) => t.key === 'documentaries');
 }
 
-/** The tab an item is listed under, e.g. for a detail page's "back" link. */
-export function tabFor(endpoint: Endpoint, item?: any): LibraryTab {
-	return LIBRARY.find((t) => belongsTo(t, endpoint, item ?? {})) ?? DEFAULT_TAB;
+/** The visible tab an item is listed under, e.g. for a detail page's "back" link (else the first tab). */
+export function tabFor(endpoint: Endpoint, item: any, tabs: LibraryTab[]): LibraryTab {
+	return tabs.find((t) => belongsTo(t, endpoint, item ?? {}, tabs)) ?? tabs[0];
 }
 
 export function tabHref(tab: LibraryTab): string {

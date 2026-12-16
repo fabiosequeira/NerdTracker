@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 import pymongo
 from beanie import Document, PydanticObjectId
@@ -10,6 +10,10 @@ from pydantic import Field, field_serializer
 from pymongo import IndexModel
 
 from app.models.catalog import utcnow
+
+
+# The home page's tabs (same keys as LIBRARY in frontend/src/lib/library.ts).
+LibraryTab = Literal["movies", "shows", "documentaries", "anime", "games", "comics", "manga", "books", "audiobooks"]
 
 
 class User(Document):
@@ -21,6 +25,9 @@ class User(Document):
     # rights away, so the app can never end up without its original administrator.
     is_owner: bool = False
     avatar_version: Optional[int] = None  # None = no picture; bumped on every upload (cache busting)
+    # Tabs this user switched off in their settings. Storing the hidden ones (not the visible ones)
+    # means everything is on for new users, for accounts from before this existed, and for future tabs.
+    hidden_tabs: list[str] = []
     created_at: datetime = Field(default_factory=utcnow)
     password_changed_at: datetime = Field(default_factory=utcnow)
 

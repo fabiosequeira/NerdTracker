@@ -2,14 +2,15 @@
 	// Back arrow for detail pages. Goes back in history when we came from the library (so you land on
 	// the same tab, at the same scroll position), otherwise links to the item's tab.
 	import { backToLibrary } from '$lib/nav';
-	import { tabFor, tabHref, type Endpoint } from '$lib/library';
+	import { me } from '$lib/auth';
+	import { tabFor, tabHref, visibleTabs, type Endpoint } from '$lib/library';
 
 	export let endpoint: Endpoint;
 	export let item: any = null;
 	/** 'overlay': round arrow over a hero image. 'link': text link. */
 	export let variant: 'overlay' | 'link' = 'overlay';
 
-	$: tab = tabFor(endpoint, item);
+	$: tab = tabFor(endpoint, item, visibleTabs($me?.hidden_tabs));
 	$: href = tabHref(tab);
 </script>
 

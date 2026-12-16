@@ -8,12 +8,17 @@
   import MediaCard from "$lib/components/MediaCard.svelte";
   import CatalogCard from "$lib/components/CatalogCard.svelte";
   import { apiFetch, fetchList, getCachedList, setCachedList } from "$lib/api";
-  import { DEFAULT_TAB, ENDPOINTS, LIBRARY, belongsTo, tabByKey, type Endpoint, type LibraryTab } from "$lib/library";
+  import { me } from "$lib/auth";
+  import { belongsTo, endpointsFor, tabByKey, visibleTabs, type Endpoint, type LibraryTab } from "$lib/library";
   import { releaseKey } from "$lib/media";
   import { toast } from "$lib/toast";
 
   type SortKey = "release" | "rating" | "title" | "added" | "author" | "runtime";
   type Entry = { item: any; endpoint: Endpoint };
+
+  // The tabs this user kept on in Settings. Fixed while this page is open: the user is loaded before
+  // it renders, and coming back from Settings opens it anew.
+  const tabs = visibleTabs($me?.hidden_tabs);
 
   let lists: Partial<Record<Endpoint, any[]>> = {};
   let status: Partial<Record<Endpoint, "loading" | "ok" | "error">> = {};
@@ -35,7 +40,7 @@
 
   // Browser only. During SSR these requests used to fire from the web container as well,
   // and their results were thrown away. Movies and Shows feed two tabs each but are fetched once.
-  if (browser) ENDPOINTS.forEach((e) => fetchData(e));
+  if (browser) endpointsFor(tabs).forEach((e) => fetchData(e));
 
   async function deleteItem(item: any, endpoint: Endpoint) {
     const id = item._id || item.id;
@@ -64,7 +69,7 @@
   }
 
   const params = $page.url.searchParams;
-  let activeTab: LibraryTab = tabByKey(params.get("tab")) ?? DEFAULT_TAB;
+  let activeTab: LibraryTab = tabByKey(params.get("tab"), tabs) ?? tabs[0];
   let sortOrder: SortKey = sortAllowed(params.get("sort") ?? "", activeTab) ? (params.get("sort") as SortKey) : "release";
 
   function persist() {
@@ -103,7 +108,7 @@
   onMount(() => {
     if (!$page.url.searchParams.has("tab")) {
       try {
-        const tab = tabByKey(sessionStorage.getItem("nt:tab"));
+        const tab = tabByKey(sessionStorage.getItem("nt:tab"), tabs);
         const sort = sessionStorage.getItem("nt:sort");
         if (tab) activeTab = tab;
         if (sort && sortAllowed(sort, activeTab)) sortOrder = sort as SortKey;
@@ -152,7 +157,7 @@
 
   function entriesFor(tab: LibraryTab, all: typeof lists): Entry[] {
     return tab.sources.flatMap((endpoint) =>
-      (all[endpoint] ?? []).filter((item) => belongsTo(tab, endpoint, item)).map((item) => ({ item, endpoint })));
+      (all[endpoint] ?? []).filter((item) => belongsTo(tab, endpoint, item, tabs)).map((item) => ({ item, endpoint })));
   }
 
   function tabStatusOf(tab: LibraryTab, st: typeof status): "loading" | "ok" | "error" {
@@ -174,7 +179,7 @@
   $: sorted = [...entries].sort((a, b) => compare(a.item, b.item, sortOrder));
   $: visible = filterEntries(sorted, libraryFilter);
   $: tabStatus = tabStatusOf(activeTab, status);
-  $: counts = Object.fromEntries(LIBRARY.map((t) => [t.key, lists[t.sources[0]] ? entriesFor(t, lists).length : null]));
+  $: counts = Object.fromEntries(tabs.map((t) => [t.key, lists[t.sources[0]] ? entriesFor(t, lists).length : null]));
   $: mixed = activeTab.sources.length > 1; // Documentaries: say which are films and which are series
 
   function onItemAdded(e: CustomEvent<{ type: string }>) {
@@ -209,7 +214,7 @@
       class="flex gap-x-1 sm:gap-x-4 overflow-x-auto px-2 lg:justify-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
         [mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-12px),transparent)] lg:[mask-image:none]"
     >
-      {#each LIBRARY as t (t.key)}
+      {#each tabs as t (t.key)}
         {@const selected = activeTab === t}
         <button
           type="button"

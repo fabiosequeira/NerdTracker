@@ -236,6 +236,20 @@ async def main_():
         # ================= H. own profile / password =================
         ok((await c.patch("/auth/me", headers=H(B), json={"display_name": "  Ana Sousa "})).json()["display_name"] == "Ana Sousa", "display name")
         ok((await c.patch("/auth/me", headers=H(B), json={"is_admin": True})).status_code == 422, "can't make yourself admin via /me")
+        # library tabs: all on by default, per user
+        await _raw_collection(User).update_one({"_id": owner.id}, {"$unset": {"hidden_tabs": ""}})  # account from before this setting
+        ok((await c.get("/auth/me", headers=H(A))).json()["hidden_tabs"] == [], "older account: every tab on")
+        ok((await c.get("/auth/me", headers=H(B))).json()["hidden_tabs"] == [], "new user: every tab on")
+        r = await c.patch("/auth/me", headers=H(B), json={"hidden_tabs": ["manga", "comics", "manga"]})
+        ok(r.status_code == 200 and r.json()["hidden_tabs"] == ["comics", "manga"], f"hide tabs {r.text[:150]}")
+        ok(r.json()["display_name"] == "Ana Sousa", "name untouched by a tabs change")
+        ok((await c.patch("/auth/me", headers=H(B), json={"display_name": "Ana Sousa"})).json()["hidden_tabs"] == ["comics", "manga"], "tabs untouched by a name change")
+        ok((await c.get("/auth/me", headers=H(B))).json()["hidden_tabs"] == ["comics", "manga"], "hidden tabs are remembered")
+        ok((await c.get("/auth/me", headers=H(A))).json()["hidden_tabs"] == [], "other users unaffected")
+        ok((await c.patch("/auth/me", headers=H(B), json={"hidden_tabs": ["nope"]})).status_code == 422, "unknown tab rejected")
+        every = ["movies", "shows", "documentaries", "anime", "games", "comics", "manga", "books", "audiobooks"]
+        ok((await c.patch("/auth/me", headers=H(B), json={"hidden_tabs": every})).status_code == 422, "can't hide every tab")
+        ok((await c.patch("/auth/me", headers=H(B), json={"hidden_tabs": []})).json()["hidden_tabs"] == [], "all back on")
         B2 = (await c.post("/auth/login", json={"username": "ana", "password": "ana-pass-1"})).json()["token"]
         ok((await c.post("/auth/me/password", headers=H(B), json={"current_password": "wrong", "new_password": "ana-pass-2"})).status_code == 403, "wrong current pw")
         ok((await c.post("/auth/me/password", headers=H(B), json={"current_password": "ana-pass-1", "new_password": "ana-pass-2"})).status_code == 200, "change pw")

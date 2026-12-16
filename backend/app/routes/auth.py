@@ -1,7 +1,7 @@
-"""Login / logout and "my account" (profile, password, profile picture)."""
+"""Login / logout and "my account" (profile, library tabs, password, profile picture)."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
@@ -11,7 +11,7 @@ from app.core.auth import (
     end_session, end_sessions_of, hash_password, record_failure, record_success, verify_password,
 )
 from app.models.catalog import utcnow
-from app.models.user import User
+from app.models.user import LibraryTab, User
 from app.routes.users import remove_avatar, store_avatar
 from app.services.users import public_user
 
@@ -53,15 +53,25 @@ async def me(user: User = Depends(current_user)):
 class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: Optional[str] = None
+    hidden_tabs: Optional[list[LibraryTab]] = None  # the complete list; [] = show every tab
 
 
 @router.patch("/me")
 async def update_me(body: ProfileUpdate, user: User = Depends(current_user)):
+    changes: dict = {}
     if body.display_name is not None:
         name = body.display_name.strip()[:60]
         if not name:
             raise HTTPException(422, "Display name can't be empty.")
-        await user.set({"display_name": name})
+        changes["display_name"] = name
+    if body.hidden_tabs is not None:
+        all_tabs = get_args(LibraryTab)
+        hidden = [t for t in all_tabs if t in body.hidden_tabs]  # no duplicates, fixed order
+        if len(hidden) == len(all_tabs):
+            raise HTTPException(422, "Keep at least one tab on.")
+        changes["hidden_tabs"] = hidden
+    if changes:
+        await user.set(changes)
     return public_user(user)
 
 

@@ -9,6 +9,8 @@ export interface Me {
 	is_admin: boolean;
 	is_owner: boolean;
 	avatar_url: string | null;
+	/** Keys of the library tabs this user switched off ($lib/library). Empty = all on. */
+	hidden_tabs?: string[];
 }
 
 export const me = writable<Me | null>(null);

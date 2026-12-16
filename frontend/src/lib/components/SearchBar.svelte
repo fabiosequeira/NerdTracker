@@ -1,6 +1,8 @@
 <script lang="ts">
   import { createEventDispatcher, tick } from "svelte";
   import { apiFetch, getCachedList } from "$lib/api";
+  import { me } from "$lib/auth";
+  import { LIBRARY, belongsTo, endpointsFor, isDocumentary, visibleTabs, type Endpoint } from "$lib/library";
   import { toast } from "$lib/toast";
   import { tmdb, onImgError } from "$lib/img";
   import { ASIN_LIKE, ISBN_LIKE, formatRuntime, peopleLine } from "$lib/media";
@@ -39,27 +41,35 @@
   ];
 
   const CATALOG_TYPES = ["Book", "Audiobook"];
-  // TMDb results carry genre ids (99 = Documentary) or names; those land in the Documentaries tab
-  const isDocResult = (item: any) =>
-    (item.type === "Movie" || item.type === "Show") &&
-    (item.genres ?? []).some((g: any) => g === 99 || (typeof g === "string" && /^document/i.test(g)));
+  // these land in the Documentaries tab
+  const isDocResult = (item: any) => (item.type === "Movie" || item.type === "Show") && isDocumentary(item);
   const isCatalog = (type: string) => CATALOG_TYPES.includes(type);
 
   // An ISBN (or, for audiobooks, an ASIN) can only mean a book / audiobook: skip the other sources.
   function sourcesFor(q: string) {
     const compact = q.trim();
-    if (ISBN_LIKE.test(compact)) return SEARCH_SOURCES.filter(s => isCatalog(s.type));
-    if (ASIN_LIKE.test(compact)) return SEARCH_SOURCES.filter(s => s.type === "Audiobook");
-    return SEARCH_SOURCES;
+    if (ISBN_LIKE.test(compact)) return sources.filter(s => isCatalog(s.type));
+    if (ASIN_LIKE.test(compact)) return sources.filter(s => s.type === "Audiobook");
+    return sources;
   }
 
   // providers that failed / timed out during the last search (shown quietly under the results)
   let providerIssues: string[] = [];
 
-  const ENDPOINT_FOR_TYPE: Record<string, string> = {
+  const ENDPOINT_FOR_TYPE: Record<string, Endpoint> = {
     Movie: "movies", Show: "shows", Anime: "animes", Game: "games", Comic: "comics", Manga: "manga",
     Book: "books", Audiobook: "audiobooks"
   };
+  // Only search for what this user has a tab for (Settings > Library tabs).
+  $: tabs = visibleTabs($me?.hidden_tabs);
+  $: endpoints = endpointsFor(tabs);
+  $: sources = SEARCH_SOURCES.filter((s) => endpoints.includes(ENDPOINT_FOR_TYPE[s.type]));
+  // e.g. Movies off but Documentaries on: movies are searched, but only documentaries are offered
+  const hasTab = (item: any) => tabs.some((t) => belongsTo(t, ENDPOINT_FOR_TYPE[item.type], item, tabs));
+  $: placeholder = tabs.length === LIBRARY.length
+    ? "Search to add movies, games, books…"
+    : `Search to add ${tabs.slice(0, 3).map((t) => t.noun).join(", ")}${tabs.length > 3 ? "…" : ""}`;
+
   // which stored field holds the external (search) id for each type
   const ID_FIELD_FOR_TYPE: Record<string, string> = {
     Movie: "tmdb_id", Show: "tmdb_id", Anime: "tmdb_id", Game: "igdb_id", Comic: "comicvine_id", Manga: "anilist_id"
@@ -118,7 +128,7 @@
             providerIssues = [...issues];
           }
           if (signal.aborted) return;
-          collected.push(...data.map((item: any) => ({ ...item, type })));
+          collected.push(...data.map((item: any) => ({ ...item, type })).filter(hasTab));
           results = [...collected].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
           highlightedIndex = -1;
         } catch (err: any) {
@@ -264,7 +274,7 @@
     aria-label="Search to add to your library"
     autocomplete="off"
     spellcheck="false"
-    placeholder="Search to add movies, games, books…"
+    {placeholder}
     class="w-full border border-gray-700 rounded-lg px-3 py-2.5 sm:p-2 bg-gray-800 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-400"
   />
 

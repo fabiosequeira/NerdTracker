@@ -5,6 +5,7 @@
   import { toast } from "$lib/toast";
   import Avatar from "$lib/components/Avatar.svelte";
   import BackupPanel from "$lib/components/BackupPanel.svelte";
+  import LibraryTabsPanel from "$lib/components/LibraryTabsPanel.svelte";
   import UsersAdmin from "$lib/components/UsersAdmin.svelte";
 
   const MAX_AVATAR = 2 * 1024 * 1024;
@@ -139,6 +140,12 @@
             class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold hover:bg-blue-500 disabled:opacity-50">Save</button>
         </form>
         <p class="text-xs text-gray-500">Username: @{$me.username}{$me.is_owner ? " · owner" : $me.is_admin ? " · admin" : ""}</p>
+      </section>
+
+      <!-- Library tabs -->
+      <section id="tabs" class={card} aria-labelledby="tabs-h">
+        <h2 id="tabs-h" class="text-lg font-semibold">Library tabs</h2>
+        <LibraryTabsPanel />
       </section>
 
       <!-- Password -->

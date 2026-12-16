@@ -35,6 +35,7 @@ def public_user(user: User, *, admin_view: bool = False) -> dict:
         "is_admin": user.is_admin,
         "is_owner": user.is_owner,
         "avatar_url": f"/users/{user.id}/avatar?v={user.avatar_version}" if user.avatar_version else None,
+        "hidden_tabs": user.hidden_tabs,
     }
     if admin_view:
         out["created_at"] = user.created_at.isoformat() + "Z"
