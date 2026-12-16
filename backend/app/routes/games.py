@@ -4,6 +4,7 @@ from app.models.game import Game, Trophy
 from typing import List, Optional
 from app.core.http import get_client
 from app.core.listing import list_documents
+from app.core.dates import from_unix
 import os
 import time
 from dotenv import load_dotenv
@@ -97,6 +98,7 @@ where id = {igdb_id};
         "igdb_id": details.get("id"),
         "title": details.get("name"),
         "year": time.gmtime(details["first_release_date"]).tm_year if details.get("first_release_date") else None,
+        "release_date": from_unix(details.get("first_release_date")) or "",
         "genres": [g.get("name") for g in details.get("genres", []) if g.get("name")],
         "category": details.get("category", {}).get("name") if details.get("category") else None,
         "game_modes": [m.get("name") for m in details.get("game_modes", []) if m.get("name")],

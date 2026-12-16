@@ -4,7 +4,7 @@
   import DetailMissing from "$lib/components/DetailMissing.svelte";
   import BackButton from "$lib/components/BackButton.svelte";
   import { comicvine, onImgError } from "$lib/img";
-  import { pageTitle } from "$lib/media";
+  import { formatDate, pageTitle } from "$lib/media";
 
   export let data: any;
   $: comic = data.item;
@@ -64,6 +64,7 @@
       <p class="text-gray-300">{comic.summary || "-"}</p>
 
       <div class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 sm:gap-4 mt-4 max-sm:text-sm">
+        <p><strong>Released:</strong> {formatDate(comic.release_date) || comic.year || "-"}</p>
         <p><strong>Publisher:</strong> {comic.publisher ?? "-"}</p>
         <p><strong>Issues:</strong> {comic.count_of_issues ?? "-"}</p>
         <p><strong>ComicVine ID:</strong> {comic.comicvine_id ?? "-"}</p>

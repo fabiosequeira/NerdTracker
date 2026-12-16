@@ -14,6 +14,7 @@ class Game(Document):
     igdb_id: int
     title: str
     year: Optional[int] = None
+    release_date: Optional[str] = None  # 'YYYY-MM-DD' (or 'YYYY-MM' / 'YYYY'); '' = source has none
     genres: list[str] = []
     game_modes: list[str] = []
     rating: Optional[float] = None

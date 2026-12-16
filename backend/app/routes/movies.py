@@ -3,6 +3,7 @@ from beanie import PydanticObjectId
 from app.models.movie import Movie
 from app.core.http import get_client
 from app.core.listing import list_documents
+from app.core.dates import clean_iso
 import os
 from dotenv import load_dotenv
 load_dotenv()
@@ -47,6 +48,7 @@ async def add_movie(tmdb_id: int):
     payload = {
         "title": details.get("title"),
         "year": int(details["release_date"][:4]) if details.get("release_date") else None,
+        "release_date": clean_iso(details.get("release_date")) or "",
         "genres": [g["name"] for g in details.get("genres", [])],
         "rating": round(details.get("vote_average", 0), 1) if details.get("vote_average") is not None else None,
         "rating_count": details.get("vote_count"),

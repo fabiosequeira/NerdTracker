@@ -5,7 +5,7 @@
   import BackButton from "$lib/components/BackButton.svelte";
   import Lightbox from "$lib/components/Lightbox.svelte";
   import { igdb, onImgError } from "$lib/img";
-  import { formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
+  import { formatDate, formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
 
   export let data: any;
   $: game = data.item;
@@ -78,6 +78,7 @@
           <h1 class="text-xl sm:text-2xl md:text-3xl font-bold">{game.title} {#if game.year}<span class="text-gray-400 text-lg md:text-xl">({game.year})</span>{/if}</h1>
           <p class="text-gray-300">{game.summary || "No summary available."}</p>
           <div class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 sm:gap-4 mt-4 max-sm:text-sm text-sm">
+            <p><strong>Released:</strong> {formatDate(game.release_date) || game.year || "-"}</p>
             <p><strong>Genres:</strong> {listOrDash(game.genres)}</p>
             <p><strong>Modes:</strong> {listOrDash(game.game_modes)}</p>
             <p><strong>Platforms:</strong> {listOrDash(game.platforms)}</p>

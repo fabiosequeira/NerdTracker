@@ -9,7 +9,7 @@
   import CatalogCard from "$lib/components/CatalogCard.svelte";
   import { API_BASE, fetchList, getCachedList, setCachedList } from "$lib/api";
   import { DEFAULT_TAB, ENDPOINTS, LIBRARY, belongsTo, tabByKey, type Endpoint, type LibraryTab } from "$lib/library";
-  import { itemYear } from "$lib/media";
+  import { releaseKey } from "$lib/media";
   import { toast } from "$lib/toast";
 
   type SortKey = "release" | "rating" | "title" | "added" | "author" | "runtime";
@@ -91,6 +91,7 @@
   function selectTab(tab: LibraryTab) {
     if (tab === activeTab) return;
     activeTab = tab;
+    libraryFilter = "";
     if (!sortAllowed(sortOrder, tab)) sortOrder = "release";
     persist();
     revealActiveTab(true);
@@ -114,18 +115,29 @@
 
   // --- Items ----------------------------------------------------------------------------------
   let libraryFilter = "";
-  function filterCatalog(entries: Entry[], filter: string) {
-    const q = filter.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(({ item: i }) =>
-      [i.title, i.subtitle, ...(i.authors ?? []), ...(i.narrators ?? []), i.series?.name, i.isbn_13, i.isbn_10, i.asin, ...(i.genres ?? [])]
-        .some(v => v && String(v).toLowerCase().includes(q)));
+  // Every word must match somewhere ("nolan 2010", "fantasy sanderson"), accents ignored.
+  const fold = (v: unknown) => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function haystack(i: any): string {
+    return fold([
+      i.title, i.subtitle, i.title_native, i.title_romaji, i.year, i.release_date, i.published_date,
+      ...(i.genres ?? []), ...(i.platforms ?? []), ...(i.game_modes ?? []), i.publisher,
+      ...(i.authors ?? []), ...(i.narrators ?? []), i.series?.name, i.isbn_13, i.isbn_10, i.asin,
+    ].filter((v) => v !== null && v !== undefined && v !== "").join(" \u0001 "));
+  }
+  function filterEntries(entries: Entry[], filter: string) {
+    const words = fold(filter).split(/\s+/).filter(Boolean);
+    if (!words.length) return entries;
+    return entries.filter(({ item }) => {
+      const h = haystack(item);
+      return words.every((w) => h.includes(w));
+    });
   }
 
   const byTitle = (a: any, b: any) => (a.title ?? "").localeCompare(b.title ?? "", undefined, { sensitivity: "base", numeric: true });
 
   function compare(a: any, b: any, order: string) {
-    if (order === "release") return itemYear(b) - itemYear(a);
+    // full date (YYYYMMDD), newest first; same date -> alphabetical
+    if (order === "release") return releaseKey(b) - releaseKey(a) || byTitle(a, b);
     // for Books/Audiobooks "Rating" is MY rating; other media keep their public rating (manga: AniList score)
     if (order === "rating") {
       const score = (i: any) => i.personal_rating ?? i.rating ?? i.average_score ?? 0;
@@ -149,10 +161,18 @@
     return s.every((x) => x === "error") ? "error" : "ok";
   }
 
+  const FILTER_HINT: Record<string, string> = {
+    games: "Filter by title, genre, platform, year...",
+    comics: "Filter by title, publisher, year...",
+    manga: "Filter by title (any script), genre, year...",
+    books: "Filter by title, author, series, ISBN...",
+    audiobooks: "Filter by title, author, narrator, series...",
+  };
+
   // `sortOrder` / `libraryFilter` / `lists` are passed in explicitly so Svelte tracks them.
   $: entries = entriesFor(activeTab, lists);
   $: sorted = [...entries].sort((a, b) => compare(a.item, b.item, sortOrder));
-  $: visible = activeTab.catalog ? filterCatalog(sorted, libraryFilter) : sorted;
+  $: visible = filterEntries(sorted, libraryFilter);
   $: tabStatus = tabStatusOf(activeTab, status);
   $: counts = Object.fromEntries(LIBRARY.map((t) => [t.key, lists[t.sources[0]] ? entriesFor(t, lists).length : null]));
   $: mixed = activeTab.sources.length > 1; // Documentaries: say which are films and which are series
@@ -210,12 +230,13 @@
   </nav>
 
   <div class="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 px-3 sm:px-4 md:px-6">
-    {#if activeTab.catalog}
+    {#if entries.length}
       <input
         type="search"
         bind:value={libraryFilter}
-        aria-label="Filter your library"
-        placeholder="Filter by title, author, {activeTab.key === 'audiobooks' ? 'narrator, ' : ''}series, ISBN..."
+        aria-label="Filter your {activeTab.noun}"
+        placeholder={FILTER_HINT[activeTab.key] ?? "Filter by title, genre, year..."}
+        enterkeyhint="search"
         class="order-first basis-full sm:basis-auto flex-1 sm:min-w-48 sm:max-w-md bg-gray-800 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 sm:py-1 focus:outline-none focus:ring-2 focus:ring-blue-400"
       />
     {/if}
@@ -259,7 +280,10 @@
         {/if}
       </p>
     {:else if visible.length === 0}
-      <p class="col-span-full text-center text-gray-400 py-10">No {activeTab.noun} match your filter.</p>
+      <p class="col-span-full text-center text-gray-400 py-10">
+        No {activeTab.noun} match “{libraryFilter.trim()}”.
+        <button type="button" class="text-blue-400 hover:underline" on:click={() => (libraryFilter = "")}>Clear filter</button>
+      </p>
     {:else}
       {#each visible as { item, endpoint } (`${endpoint}:${item._id}`)}
         {#if endpoint === "books" || endpoint === "audiobooks"}
@@ -275,4 +299,8 @@
       {/each}
     {/if}
   </section>
+
+  <footer class="relative z-10 pb-8 text-center text-sm">
+    <a href="/backup" class="text-gray-500 hover:text-blue-400 hover:underline">Backup &amp; restore</a>
+  </footer>
 </main>

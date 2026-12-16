@@ -4,6 +4,7 @@ from beanie import PydanticObjectId
 from app.models.show import Show
 from app.core.http import get_client
 from app.core.listing import list_documents
+from app.core.dates import clean_iso
 from app.utils.tmdb_episodes import fetch_season_episodes
 import os
 from dotenv import load_dotenv
@@ -89,6 +90,7 @@ async def add_show(tmdb_id: int):
             if details.get("first_air_date")
             else None
         ),
+        "release_date": clean_iso(details.get("first_air_date")) or "",
         "poster": (
             f"https://image.tmdb.org/t/p/w780{details['poster_path']}"
             if details.get("poster_path")

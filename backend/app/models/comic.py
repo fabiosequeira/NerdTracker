@@ -5,6 +5,7 @@ class Comic(Document):
     comicvine_id: Optional[int] = None
     title: str
     year: Optional[int] = None
+    release_date: Optional[str] = None  # 'YYYY-MM-DD' (or 'YYYY-MM' / 'YYYY'); '' = source has none
     publisher: Optional[str] = None
     poster: Optional[str] = "https://upload.wikimedia.org/wikipedia/commons/6/65/No-Image-Placeholder.svg"
     count_of_issues: Optional[int] = None

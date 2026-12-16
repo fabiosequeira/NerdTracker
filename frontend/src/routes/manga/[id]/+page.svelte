@@ -4,7 +4,7 @@
   import DetailMissing from "$lib/components/DetailMissing.svelte";
   import BackButton from "$lib/components/BackButton.svelte";
   import YouTubeEmbed from "$lib/components/YouTubeEmbed.svelte";
-  import { listOrDash, pageTitle } from "$lib/media";
+  import { formatDate, listOrDash, pageTitle } from "$lib/media";
 
   export let data: any;
   $: manga = data.item;
@@ -67,6 +67,7 @@
       <p class="text-gray-300">{manga.summary || "-"}</p>
 
       <div class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 sm:gap-4 mt-4 max-sm:text-sm">
+        <p><strong>Released:</strong> {formatDate(manga.release_date) || manga.year || "-"}</p>
         <p><strong>AniList ID:</strong> {manga.anilist_id ?? "-"}</p>
         <p><strong>Title Native:</strong> {manga.title_native ?? "-"}</p>
         <p><strong>Title Romaji:</strong> {manga.title_romaji ?? "-"}</p>

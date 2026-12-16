@@ -34,3 +34,8 @@ export async function fetchList(endpoint: string): Promise<any[]> {
 	listCache.set(endpoint, data);
 	return data;
 }
+
+/** After a restore every cached list is stale. */
+export function clearListCache() {
+	listCache.clear();
+}

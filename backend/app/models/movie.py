@@ -4,6 +4,7 @@ from typing import Optional, List, Dict
 class Movie(Document):
     title: str
     year: Optional[int] = None
+    release_date: Optional[str] = None  # 'YYYY-MM-DD' (or 'YYYY-MM' / 'YYYY'); '' = source has none
     genres: List[str] = []
     rating: Optional[float] = None
     rating_count: Optional[int] = None

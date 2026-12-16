@@ -9,6 +9,7 @@ class Manga(Document):
     title_native: Optional[str] = None
     title_romaji: Optional[str] = None
     year: Optional[int] = None
+    release_date: Optional[str] = None  # 'YYYY-MM-DD' (or 'YYYY-MM' / 'YYYY'); '' = source has none
     poster: Optional[str] = "https://upload.wikimedia.org/wikipedia/commons/6/65/No-Image-Placeholder.svg"
     genres: List[str] = []
     summary: Optional[str] = None

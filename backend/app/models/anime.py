@@ -14,6 +14,7 @@ class Anime(Document):
     tmdb_id: Optional[int] = None    
     title: str
     year: Optional[int] = None
+    release_date: Optional[str] = None  # 'YYYY-MM-DD' (or 'YYYY-MM' / 'YYYY'); '' = source has none
     seasons: Optional[int] = None
     episodes: Optional[int] = None
     episodes_list: Optional[List[Episode]] = []

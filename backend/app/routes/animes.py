@@ -3,6 +3,7 @@ from beanie import PydanticObjectId
 from app.models.anime import Anime
 from app.core.http import get_client
 from app.core.listing import list_documents
+from app.core.dates import clean_iso
 from app.utils.tmdb_episodes import fetch_season_episodes
 import os
 from dotenv import load_dotenv
@@ -60,6 +61,7 @@ async def add_anime(tmdb_id: int):
         "tmdb_id": details.get("id"),
         "title": details.get("name"),
         "year": int(details["first_air_date"][:4]) if details.get("first_air_date") else None,
+        "release_date": clean_iso(details.get("first_air_date")) or "",
         "poster": f"https://image.tmdb.org/t/p/w780{details['poster_path']}" if details.get("poster_path") else None,
         "backdrop": f"https://image.tmdb.org/t/p/original{details['backdrop_path']}" if details.get("backdrop_path") else None,
         "genres": [g["name"] for g in details.get("genres", [])],

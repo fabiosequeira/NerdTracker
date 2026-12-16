@@ -28,6 +28,17 @@ export function itemYear(item: any): number {
 	return item?.first_published_year ?? 0;
 }
 
+/**
+ * Sort key for "Release Date": YYYYMMDD as a number, from `release_date` (movies, shows, anime,
+ * games, comics, manga) or `published_date` (books, audiobooks), falling back to the year.
+ * Unknown month/day count as 0, so "2020" sorts just below every dated 2020 release; 0 = no date.
+ */
+export function releaseKey(item: any): number {
+	const m = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/.exec(item?.release_date || item?.published_date || '');
+	if (m) return +m[1] * 10000 + +(m[2] ?? 0) * 100 + +(m[3] ?? 0);
+	return itemYear(item) * 10000;
+}
+
 export function formatRuntime(minutes?: number | null): string {
 	if (!minutes || minutes <= 0) return '';
 	const h = Math.floor(minutes / 60);

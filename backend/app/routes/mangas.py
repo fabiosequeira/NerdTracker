@@ -4,6 +4,7 @@ from app.models.manga import Manga
 from app.core.cache import TTLCache
 from app.core.http import get_client
 from app.core.listing import list_documents
+from app.core.dates import from_parts
 import re
 from html import unescape
 import httpx
@@ -114,6 +115,8 @@ async def add_manga(anilist_id: int):
         isAdult
         startDate {
           year
+          month
+          day
         }
         status
         trailer {
@@ -148,6 +151,7 @@ async def add_manga(anilist_id: int):
         "title_native": media["title"].get("native"),
         "title_romaji": media["title"].get("romaji"),
         "year": media.get("startDate", {}).get("year"),
+        "release_date": from_parts(**{k: (media.get("startDate") or {}).get(k) for k in ("year", "month", "day")}) or "",
         "poster": media.get("coverImage", {}).get("extraLarge"),
         "banner_image": media.get("bannerImage"),
         "genres": media.get("genres", []),

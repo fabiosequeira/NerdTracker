@@ -4,6 +4,7 @@ from app.models.comic import Comic
 from app.core.cache import TTLCache
 from app.core.http import get_client
 from app.core.listing import list_documents
+from app.core.dates import clean_iso
 import re
 from html import unescape
 import os
@@ -30,6 +31,28 @@ def extract_summary(html: str):
 
     # decode HTML entities
     return unescape(text).strip()
+
+COMICVINE_HEADERS = {"User-Agent": "FabioMediaApp/1.0 (fabio10cfy@gmail.com)"}
+
+
+async def first_issue_date(volume: dict) -> str | None:
+    """A ComicVine volume only has a start *year*; the full date is its first issue's cover date.
+    Returns None when the request fails (so a backfill can retry), '' when there simply is none."""
+    first = volume.get("first_issue") or {}
+    if not first.get("id"):
+        return ""
+    resp = await get_client().get(
+        f"https://comicvine.gamespot.com/api/issue/4000-{first['id']}/",
+        params={"api_key": COMICVINE_API_KEY, "format": "json", "field_list": "cover_date,store_date"},
+        headers=COMICVINE_HEADERS,
+    )
+    if resp.status_code != 200:
+        return None
+    issue = resp.json().get("results") or {}
+    # store_date is the real on-sale day; cover_date is month-level by convention (always "-01")
+    cover = clean_iso(issue.get("cover_date"))
+    return clean_iso(issue.get("store_date")) or (cover[:7] if cover else "")
+
 
 def parse_year(value):
     if not value:
@@ -118,10 +141,16 @@ async def add_comic(comicvine_id: int):
         raise HTTPException(status_code=400, detail="ComicVine API error: " + details.get("error", "Unknown error"))
 
     result = details.get("results", {})
+    try:
+        release_date = await first_issue_date(result)
+    except Exception:
+        release_date = None
     payload = {
         "comicvine_id": comicvine_id,
         "title": result.get("name"),
         "year": parse_year(result.get("start_year") or ""),
+        # if the issue lookup failed, keep it None: the startup backfill tries again later
+        "release_date": release_date,
         "publisher": result.get("publisher", {}).get("name"),
         "poster": result.get("image", {}).get("original_url"),
         "count_of_issues": result.get("count_of_issues"),

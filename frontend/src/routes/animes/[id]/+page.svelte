@@ -8,7 +8,7 @@
   import EpisodeBrowser from "$lib/components/EpisodeBrowser.svelte";
   import YouTubeEmbed from "$lib/components/YouTubeEmbed.svelte";
   import { tmdb, onImgError } from "$lib/img";
-  import { formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
+  import { formatDate, formatScore, listOrDash, pageTitle, ratingLine } from "$lib/media";
 
   export let data: any;
   $: anime = data.item;
@@ -76,6 +76,7 @@
           <h1 class="text-xl sm:text-2xl md:text-3xl font-bold">{anime.title} {#if anime.year}<span class="text-gray-400 text-lg md:text-xl">({anime.year})</span>{/if}</h1>
           <p class="text-gray-300">{anime.overview || "-"}</p>
           <div class="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 sm:gap-4 mt-4 max-sm:text-sm">
+            <p><strong>Released:</strong> {formatDate(anime.release_date) || anime.year || "-"}</p>
             <p><strong>Genres:</strong> {listOrDash(anime.genres)}</p>
             <p><strong>Rating:</strong> {ratingLine(anime.rating, anime.rating_count)}</p>
             <p><strong>Seasons:</strong> {anime.seasons ?? "-"}</p>
