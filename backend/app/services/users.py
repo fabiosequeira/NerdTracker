@@ -11,6 +11,7 @@ from app.core.auth import check_password_rules, hash_password
 from app.core.listing import _raw_collection
 from app.core.ownership import LIBRARY_MODELS
 from app.models.catalog import CatalogKey
+from app.models.trophies import Connection, TrophyProgress
 from app.models.user import Session, User
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$")
@@ -120,6 +121,8 @@ async def delete_library(owner_id: PydanticObjectId) -> dict[str, int]:
 async def delete_user_completely(user: User) -> dict[str, int]:
     removed = await delete_library(user.id)
     await Session.find(Session.user_id == user.id).delete()
+    await _raw_collection(Connection).delete_many({"owner_id": user.id})
+    await _raw_collection(TrophyProgress).delete_many({"owner_id": user.id})
     from app.routes.users import AVATARS  # local import: avoids a cycle
 
     await AVATARS().delete_one({"_id": user.id})

@@ -56,10 +56,14 @@ async def get_igdb_token() -> str:
 
 
 async def query_games(body: str) -> list[dict]:
-    """One query to IGDB's /games. Waits and retries when told to slow down (4 requests / second)."""
+    return await query("games", body)
+
+
+async def query(endpoint: str, body: str) -> list[dict]:
+    """One query to IGDB. Waits and retries when told to slow down (4 requests / second)."""
     headers = {"Client-ID": IGDB_CLIENT_ID, "Authorization": f"Bearer {await get_igdb_token()}"}
     for attempt in range(4):
-        resp = await get_client().post("https://api.igdb.com/v4/games", content=body.encode("utf-8"), headers=headers)
+        resp = await get_client().post(f"https://api.igdb.com/v4/{endpoint}", content=body.encode("utf-8"), headers=headers)
         if resp.status_code != 429:
             break
         await asyncio.sleep(0.5 * (attempt + 1))
@@ -251,6 +255,23 @@ async def families_of(ids: Iterable[int]) -> dict[int, Family]:
 
     by_root = {f.root["id"]: f for f in graph.families()}
     return {i: by_root[graph.root(i)] for i in wanted if i in graph.known}
+
+
+async def steam_apps_of(ids: Iterable[int]) -> dict[int, list[str]]:
+    """IGDB id -> Steam app ids."""
+    out: dict[int, list[str]] = {}
+    for chunk in _chunks(sorted(ids), 200):
+        offset = 0
+        while True:
+            rows = await query("external_games", f"fields game,uid; where game = ({','.join(map(str, chunk))}) & "
+                                                 f"external_game_source = 1; sort id asc; limit 500; offset {offset};")
+            for r in rows:
+                if str(r.get("uid", "")).isdigit():
+                    out.setdefault(r["game"], []).append(str(r["uid"]))
+            if len(rows) < 500:
+                break
+            offset += 500
+    return out
 
 
 _family_cache = TTLCache(ttl=600, maxsize=256)

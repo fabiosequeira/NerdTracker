@@ -12,6 +12,13 @@ class Trophy(BaseModel):
     unlocked: bool = False
     date_unlocked: Optional[str] = None  # ISO format
 
+class TrophyLink(BaseModel):
+    """Which of a service's games this one is, for one of the platforms it was played on."""
+    system: str  # key from app/core/game_systems.py
+    set_id: Optional[str] = None  # None = the user said there are no trophies for it
+    name: str = ""  # as the service calls it
+    manual: bool = False  # chosen by the user
+
 class Game(Document):
     owner_id: Optional[PydanticObjectId] = None  # the user whose library this is
     igdb_id: int
@@ -41,6 +48,7 @@ class Game(Document):
     trophies: List[Trophy] = []
     # Where the user played it: keys from app/core/game_systems.py. Empty = not answered yet.
     played_on: list[str] = []
+    trophy_links: List[TrophyLink] = []  # the trophies themselves: app/models/trophies.py
     class Settings:
         name = "games"
         indexes = ["igdb_id", "owner_id", IndexModel([("owner_id", 1), ("igdb_id", 1)])]

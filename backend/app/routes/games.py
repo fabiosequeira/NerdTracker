@@ -19,6 +19,7 @@ router = APIRouter(prefix="/games", tags=["games"])
 LIST_EXCLUDE = (
     "screenshots", "artworks", "websites", "dlcs", "expansions", "remakes", "remasters",
     "bundles", "involved_companies", "summary", "storyline", "trophies",
+    "trophy_links",
 )
 
 

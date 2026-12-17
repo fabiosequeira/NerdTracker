@@ -5,7 +5,8 @@ Admins only. (Each user can export / import their own library: see routes/librar
 GET  /backup/export   -> every collection in the NerdTracker database, every document, every
                          field: all users (with their password hashes, so accounts come back as
                          they were), profile pictures, every library, the books' internal catalog
-                         keys, plus each collection's index definitions. Login sessions are left out.
+                         keys, plus each collection's index definitions. Login sessions and
+                         connected game accounts are left out.
 POST /backup/import   -> restore such a file (the raw JSON file as the request body).
        ?mode=replace  (default) each collection in the file is emptied, then refilled from the file
        ?mode=merge    documents are upserted by _id; anything not in the file is kept
@@ -47,7 +48,7 @@ VERSION = 1
 _JSON = JSONOptions(json_mode=JSONMode.RELAXED, tz_aware=True)
 _VALID_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 _BATCH = 500
-SKIP = {"sessions"}  # logins are never exported or restored
+SKIP = {"sessions", "connections"}  # logins, here and on Steam / PSN / ..., are never exported or restored
 
 
 def _database():

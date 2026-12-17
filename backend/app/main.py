@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 import asyncio
 from app.routes import (
     movies, shows, animes, games, comics, mangas, tmdb, igdb, books, audiobooks, backup,
-    auth, users, library,
+    auth, users, library, connections, game_trophies,
     game_migration,  # TEMP(game-migration)
 )
 from app.services.catalog import CatalogError
@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from app.core.http import close_client
 from app.core.tasks import weekly_tmdb_sync
+from app.services.trophies.sync import trophy_sync_loop
 from app.utils.fill_anime import fill_animes
 from app.utils.fill_shows import fill_shows
 from app.utils.fill_release_dates import fill_release_dates
@@ -31,6 +32,7 @@ app.include_router(users.public_router)
 # lock on the same door, so a route that forgot its own can't leak anything.
 LOGGED_IN = [Depends(current_user)]
 for module in (tmdb, igdb, movies, shows, animes, games, comics, mangas, books, audiobooks, library, users, backup,
+               connections, game_trophies,
                game_migration):  # TEMP(game-migration)
     app.include_router(module.router, dependencies=LOGGED_IN)
 
@@ -63,6 +65,7 @@ async def on_startup():
     asyncio.create_task(fill_animes()) 
     asyncio.create_task(fill_shows()) 
     asyncio.create_task(fill_release_dates())
+    asyncio.create_task(trophy_sync_loop())
 
 
 @app.on_event("shutdown")

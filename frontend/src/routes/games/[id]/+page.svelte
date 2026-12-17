@@ -4,6 +4,7 @@
   import DetailMissing from "$lib/components/DetailMissing.svelte";
   import BackButton from "$lib/components/BackButton.svelte";
   import Lightbox from "$lib/components/Lightbox.svelte";
+  import TrophiesPanel from "$lib/components/TrophiesPanel.svelte";
   import GameSystemsDialog from "$lib/components/GameSystemsDialog.svelte";
   import { apiFetch, errorMessage } from "$lib/api";
   import { systems, systemLabels } from "$lib/games";
@@ -152,10 +153,7 @@
 
 
       {#if activeTab === "Trophies"}
-        <div class="bg-gray-800 p-4 sm:p-6 md:p-8 rounded-lg shadow-lg animate-fadeIn">
-          <h2 class="text-xl font-semibold mb-2">Trophies / Achievements</h2>
-          <p class="text-gray-400">🚧 Coming soon...</p>
-        </div>
+        <TrophiesPanel gameId={game._id} />
       {/if}
 
       {#if activeTab === "Screenshots"}

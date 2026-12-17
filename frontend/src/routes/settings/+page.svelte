@@ -5,6 +5,7 @@
   import { toast } from "$lib/toast";
   import Avatar from "$lib/components/Avatar.svelte";
   import BackupPanel from "$lib/components/BackupPanel.svelte";
+  import ConnectionsPanel from "$lib/components/ConnectionsPanel.svelte";
   import LibraryTabsPanel from "$lib/components/LibraryTabsPanel.svelte";
   import UsersAdmin from "$lib/components/UsersAdmin.svelte";
 
@@ -146,6 +147,12 @@
       <section id="tabs" class={card} aria-labelledby="tabs-h">
         <h2 id="tabs-h" class="text-lg font-semibold">Library tabs</h2>
         <LibraryTabsPanel />
+      </section>
+
+      <!-- Connected accounts -->
+      <section id="accounts" class={card} aria-labelledby="accounts-h">
+        <h2 id="accounts-h" class="text-lg font-semibold">Game accounts</h2>
+        <ConnectionsPanel />
       </section>
 
       <!-- Password -->

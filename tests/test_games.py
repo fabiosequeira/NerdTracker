@@ -16,7 +16,7 @@ import app.main as main
 import app.routes.games as games_route
 from app.core.game_systems import SYSTEMS
 from app.core.listing import _raw_collection
-from app.db import Anime, Audiobook, Book, CatalogKey, Comic, Game, Manga, Movie, Session, Show, User
+from app.db import Anime, Audiobook, Book, CatalogKey, Comic, Connection, Game, Manga, Movie, Session, Show, TrophyProgress, TrophySet, User
 from app.services import igdb, users as usersvc
 
 ok_count = 0
@@ -79,7 +79,7 @@ async def fake_token(): return "t"
 
 async def main_():
     db = AsyncMongoMockClient()["NerdTracker"]
-    await init_beanie(database=db, document_models=[Movie, Show, Anime, Game, Comic, Manga, Book, Audiobook, CatalogKey, User, Session])
+    await init_beanie(database=db, document_models=[Movie, Show, Anime, Game, Comic, Manga, Book, Audiobook, CatalogKey, User, Session, Connection, TrophySet, TrophyProgress])
     main.app.router.on_startup.clear()
     igdb.query_games = fake_query
     games_route.get_igdb_token = fake_token

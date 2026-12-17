@@ -1,11 +1,11 @@
 """Where a game can have been played, and which achievements that implies.
 
 The user is asked "where did you play it?", never "which trophy system?": the answer to the first
-gives the second. A PS4 copy means PSN trophies, a SNES game means RetroAchievements.
+gives the second. A PS4 copy means PSN trophies, a SNES game means RetroAchievements. The services
+themselves are in app/services/trophies.
 
 A game stores the keys (`Game.played_on`, e.g. ["ps4", "ra:snes"]). Keys are permanent: labels may
-change, keys may not. No achievements service is connected yet; `achievements` and `ra_console_id`
-(RetroAchievements' own console number) are here for when one is.
+change, keys may not. `ra_console_id` is RetroAchievements' own console number.
 """
 from __future__ import annotations
 

@@ -12,6 +12,7 @@ from app.models.manga import Manga
 from app.models.book import Book
 from app.models.audiobook import Audiobook
 from app.models.catalog import CatalogKey
+from app.models.trophies import Connection, TrophyProgress, TrophySet
 from app.models.user import Session, User
 
 
@@ -23,6 +24,7 @@ async def init_db():
 
     await init_beanie(
         database=database,
-        document_models=[Movie, Show, Anime, Game, Comic, Manga, Book, Audiobook, CatalogKey, User, Session],
+        document_models=[Movie, Show, Anime, Game, Comic, Manga, Book, Audiobook, CatalogKey, User, Session,
+                         Connection, TrophySet, TrophyProgress],
     )
     print("Connected to MongoDB and initialized Beanie ODM.")

@@ -34,6 +34,7 @@ from app.models.game import Game
 from app.models.manga import Manga
 from app.models.movie import Movie
 from app.models.show import Show
+from app.models.trophies import Connection, TrophyProgress, TrophySet
 from app.models.user import Session, User
 from app.services import users as usersvc
 from app.services.metadata.aggregator import AggregateResult
@@ -67,7 +68,7 @@ class FakeAgg:
 
 async def main_():
     db = AsyncMongoMockClient()["NerdTracker"]
-    await init_beanie(database=db, document_models=[Movie, Show, Anime, Game, Comic, Manga, Book, Audiobook, CatalogKey, User, Session])
+    await init_beanie(database=db, document_models=[Movie, Show, Anime, Game, Comic, Manga, Book, Audiobook, CatalogKey, User, Session, Connection, TrophySet, TrophyProgress])
     main.app.router.on_startup.clear()
     main.app.dependency_overrides[get_aggregator] = lambda: FakeAgg()
     import app.routes.movies as movies_route
