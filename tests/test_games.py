@@ -111,10 +111,10 @@ async def main_():
 
         # ================= B. systems =================
         s = (await c.get("/games/systems", headers=A)).json()
-        ok([x["key"] for x in s[:6]] == ["steam", "epic", "ps5", "ps4", "ps3", "psvita"] and s[-1]["key"] == "other", "catalogue")
+        ok([x["key"] for x in s[:6]] == ["steam", "ps5", "ps4", "ps3", "psvita", "ra:ps1"] and s[-1]["key"] == "other", "catalogue")
         sug = lambda i: c.get(f"/igdb/game/{i}/systems", headers=A)
         ok((await sug(3)).json() == ["ps4", "ps3"], "suggestions cover the whole family, from any entry")
-        ok((await sug(21)).json() == ["steam", "epic", "ps5", "ps3"], "also from an unlinked bundle")
+        ok((await sug(21)).json() == ["steam", "ps5", "ps3"], "also from an unlinked bundle")
         ok((await sug(30)).json() == ["ra:gamecube"] and (await sug(40)).json() == [], "retro / none")
         ok((await sug(999)).status_code == 404, "unknown game")
 
@@ -140,7 +140,7 @@ async def main_():
         g22, g20, g30, g777 = await old(22, "GTA V Enhanced"), await old(20, "GTA V"), await old(30, "Sunshine"), await old(777, "Gone from IGDB")
         rows = (await c.get("/game-migration/", headers=A)).json()
         ok([[g["title"] for g in r["games"]] for r in rows] == [["GTA V", "GTA V Enhanced"], ["Gone from IGDB"], ["Sunshine"]], f"duplicates first, main entry kept, answered games left out {rows}")
-        ok(rows[0]["suggested"] == ["steam", "epic", "ps5", "ps3"] and rows[1]["suggested"] == [], "suggestions")
+        ok(rows[0]["suggested"] == ["steam", "ps5", "ps3"] and rows[1]["suggested"] == [], "suggestions")
         ok((await c.get("/game-migration/", headers=B)).json() == [], "bob has nothing to do")
         post = lambda h, *a: c.post("/game-migration/", headers=h, json=list(a))
         before = await raw.count_documents({})
@@ -157,6 +157,18 @@ async def main_():
         await post(A, {"keep": str(g777), "played_on": ["other"]})
         ok((await c.get("/game-migration/", headers=A)).json() == [], "done")
         print("D. migration of existing games")
+
+        # ================= E. Epic Games became Steam =================
+        from app.utils.epic_to_steam import epic_to_steam
+        e1 = (await raw.insert_one({"owner_id": ana.id, "igdb_id": 50, "title": "Epic only", "played_on": ["epic", "ps4"],
+                                    "trophy_links": [{"system": "epic", "set_id": None, "name": "x"}, {"system": "ps4", "set_id": "NPWR1_00", "name": "y"}]})).inserted_id
+        e2 = (await raw.insert_one({"owner_id": bob.id, "igdb_id": 51, "title": "Both", "played_on": ["steam", "epic"]})).inserted_id
+        ok((await c.post("/games/?igdb_id=40&played_on=epic", headers=A)).status_code == 422, "epic can't be picked any more")
+        ok(await epic_to_steam() == 2 and await epic_to_steam() == 0, "every library, once")
+        d1, d2 = await raw.find_one({"_id": e1}), await raw.find_one({"_id": e2})
+        ok(d1["played_on"] == ["steam", "ps4"] and [x["system"] for x in d1["trophy_links"]] == ["ps4"], f"epic -> steam {d1}")
+        ok(d2["played_on"] == ["steam"], "no duplicate steam")
+        print("E. Epic Games became Steam")
     print(f"\nALL {ok_count} CHECKS PASSED")
 
 asyncio.run(main_())

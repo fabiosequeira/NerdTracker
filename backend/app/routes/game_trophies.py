@@ -24,7 +24,7 @@ LABELS = {s.key: s.label for s in SYSTEMS}
 async def _section(game: Game, system: str) -> dict:
     service = service_of(system)
     out = {"system": system, "label": LABELS.get(system, system), "service": None, "service_label": None,
-           "connected": False, "link": None, "synced_at": None, "trophies": []}
+           "connected": False, "link": None, "owned": None, "synced_at": None, "trophies": []}
     if not service:
         return out
     link = link_for(game, system)
@@ -33,6 +33,9 @@ async def _section(game: Game, system: str) -> dict:
             "link": link.model_dump() if link else None}
     if not link or not link.set_id:
         return out
+    if service.name == "steam" and conn and conn.titles_at:
+        # Steam shows what a player earned only in games their account has
+        out["owned"] = any(t.set_id == link.set_id for t in conn.titles)
     key = set_key(service.name, link.set_id)
     trophy_set = await TrophySet.find_one(TrophySet.key == key)
     rows = await TrophyProgress.find({"owner_id": game.owner_id, "key": key}).to_list()

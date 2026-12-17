@@ -115,6 +115,9 @@
 							<p class="text-xs text-gray-400">
 								{s.service_label}{s.link?.name ? ` · ${s.link.name}` : ''}{s.synced_at ? ` · updated ${formatTimestamp(s.synced_at)}` : ''}
 							</p>
+							{#if s.owned === false}
+								<p class="mt-1 text-xs text-amber-400">This game isn't in your {s.service_label} library, so nothing you earned can be shown.</p>
+							{/if}
 						{/if}
 					</div>
 					{#if s.connected}
@@ -205,8 +208,6 @@
 						{/if}
 					{/each}
 					{#if !shown(s.trophies, filter).length}<p class="text-sm text-gray-400">{filter === 'earned' ? 'None earned yet.' : 'You have them all!'}</p>{/if}
-				{:else if s.system === 'epic'}
-					<p class="text-sm text-gray-400">Epic Games has no official way for other apps to read your achievements.</p>
 				{:else if !s.service}
 					<p class="text-sm text-gray-400">No trophies for this platform.</p>
 				{:else if !s.connected}

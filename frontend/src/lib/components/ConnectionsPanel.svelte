@@ -158,4 +158,3 @@
 		</li>
 	{/each}
 </ul>
-<p class="text-xs text-gray-500">Epic Games isn't here because it has no official way for other apps to read your achievements.</p>

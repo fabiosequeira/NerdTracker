@@ -55,6 +55,8 @@ async def fake_json(label, url, *, params=None, headers=None):
         if "GetOwnedGames" in url:
             return 200, {"response": {} if state["steam_private"] else {"game_count": 2, "games": [
                 {"appid": 72850, "name": "The Elder Scrolls V: Skyrim", "rtime_last_played": 5}, {"appid": 489830, "name": "Skyrim Special Edition", "rtime_last_played": 9}]}}
+        if "GetPlayerAchievements" in url and p["appid"] not in ("72850", "489830"):  # what Steam says for a game you don't have
+            return 403, {"playerstats": {"error": "Profile is not public", "success": False}}
         if "GetPlayerAchievements" in url: return 200, {"playerstats": {"achievements": [{"apiname": "A.1", "achieved": 1, "unlocktime": 1600000000}, {"apiname": "$B", "achieved": 0}]}}
     if "retroachievements" in url:
         if p["y"] != "ra-key": return 401, None
@@ -98,13 +100,14 @@ async def main_():
     for s in sync.SERVICES.values(): s.pause = 0
     class Fam:
         def __init__(self, i, *names): self.members = [{"id": i, "name": n} for n in names]; self.primary = self.members[0]; self.ids = [i]
-    async def fams(ids): return {i: f for i, f in {1: Fam(1, "The Last of Us", "The Last of Us Remastered"), 2: Fam(2, "Skyrim")}.items() if i in ids}
-    async def apps(ids): return {2: ["72850", "489830"]} if 2 in ids else {}
+    async def fams(ids): return {i: f for i, f in {1: Fam(1, "The Last of Us", "The Last of Us Remastered"), 2: Fam(2, "Skyrim"), 5: Fam(5, "Grand Theft Auto V")}.items() if i in ids}
+    async def apps(ids): return {k: v for k, v in {2: ["72850", "489830"], 5: ["271590"]}.items() if k in ids}
     sync.families_of, sync.steam_apps_of = fams, apps
     await usersvc.create_user("ana", "ana-pass-1", is_owner=True); await usersvc.create_user("bob", "bob-pass-1")
     ana = await User.find_one(User.username == "ana")
     async def game(i, title, *on): return str((await _raw_collection(Game).insert_one({"owner_id": ana.id, "igdb_id": i, "title": title, "played_on": list(on)})).inserted_id)
     tlou, sky = await game(1, "The Last of Us", "ps4", "other"), await game(2, "Skyrim", "steam")
+    gta = await game(5, "Grand Theft Auto V", "steam")  # marked Steam, but not in the Steam library
     zelda, odd = await game(3, "The Legend of Zelda: Ocarina of Time", "ra:n64"), await game(4, "Something Odd", "ps5")
 
     # ================= A. matching =================
@@ -161,11 +164,17 @@ async def main_():
         s = (await trophies(sky)).json()[0]
         ok(s["link"]["set_id"] == "489830", "of two owned versions, the one played last")
         ok([(x["id"], x["earned"], x["rarity"]) for x in s["trophies"]] == [("A.1", True, 81.9), ("$B", False, 1.2)], "steam, ids with dots and dollars")
+        ok(s["owned"] is True and p["owned"] is None, "owned is only known for Steam")
         ok(s["trophies"][0]["icon"].endswith("/489830/a.jpg") and s["trophies"][0]["earned_at"] == "2020-09-13T12:26:40Z", "steam icon + date")
         r = (await trophies(zelda)).json()[0]
         ok(r["link"]["set_id"] == "7" and [x["name"] for x in r["trophies"]] == ["First", "Second"], "RA: not the hack, in order")
         ok(r["trophies"][0]["hardcore"] and r["trophies"][0]["rarity"] == 50.0 and r["trophies"][1]["points"] == 5, "RA details")
         ok(len(calls) == n, "reading never asks a service")
+        g = await c.post(f"/games/{gta}/trophies/sync", headers=A)
+        ok(g.status_code == 200, f"a Steam game you don't have is no error {g.text[:200]}")
+        g = g.json()[0]
+        ok(g["owned"] is False and len(g["trophies"]) == 2 and not any(x["earned"] for x in g["trophies"]), f"shown, nothing earned, marked not owned {g}")
+        ok((await conn(A, "steam"))["account"]["error"] is None, "the account sync didn't fail either")
         ok((await trophies(tlou, B)).status_code == 404, "not someone else's")
 
         # ================= D. later syncs =================

@@ -7,7 +7,7 @@ export interface GameSystem {
 	key: string;
 	label: string;
 	group: 'native' | 'retro' | 'other';
-	achievements: 'steam' | 'epic' | 'psn' | 'retroachievements' | null;
+	achievements: 'steam' | 'psn' | 'retroachievements' | null;
 }
 
 // Fetched the first time something subscribes; tried again by the next subscriber if that failed.

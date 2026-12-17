@@ -20,7 +20,7 @@ class System:
     key: str
     label: str
     group: str  # "native" | "retro" | "other": the sections of the picker
-    achievements: Optional[str]  # "steam" | "epic" | "psn" | "retroachievements" | None
+    achievements: Optional[str]  # "steam" | "psn" | "retroachievements" | None
     igdb_platforms: frozenset[int] = frozenset()  # IGDB platform ids this system covers
     ra_console_id: Optional[int] = None
 
@@ -35,7 +35,6 @@ def _retro(key: str, label: str, ra_console_id: int, *igdb: int) -> System:
 
 SYSTEMS: tuple[System, ...] = (
     _native("steam", "Steam (PC)", "steam", 6, 14, 3, 163),
-    _native("epic", "Epic Games (PC)", "epic", 6, 14),
     _native("ps5", "PS5", "psn", 167, 390),
     _native("ps4", "PS4", "psn", 48, 165),
     _native("ps3", "PS3", "psn", 9),

@@ -18,7 +18,7 @@
 
 	$: groups = (
 		[
-			['native', 'PC & PlayStation', 'Steam, Epic or PSN trophies'],
+			['native', 'PC & PlayStation', 'Steam or PSN trophies'],
 			['retro', 'Retro', 'RetroAchievements'],
 			['other', 'Anything else', 'Xbox, Switch, GOG… no trophies']
 		] as const

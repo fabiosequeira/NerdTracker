@@ -43,6 +43,8 @@ export interface TrophySection {
 	service_label: string | null;
 	connected: boolean;
 	link: { set_id: string | null; name: string; manual: boolean } | null;
+	/** Steam only: whether the linked game is in the account's library (null = not known yet). */
+	owned: boolean | null;
 	synced_at: string | null;
 	trophies: Trophy[];
 }

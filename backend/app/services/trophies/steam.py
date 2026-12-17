@@ -75,10 +75,9 @@ class Steam(Service):
         ]
         earned: list[Earned] = []
         if trophies:
-            status, body = await self._get("ISteamUserStats/GetPlayerAchievements/v1/", steamid=account.id, appid=title.set_id)
-            if status == 403:
-                raise ServiceError(PRIVATE)
-            # any other refusal means that this account never started the game
+            # Only for a game this account has: for any other Steam answers 403 "Profile is not public",
+            # even for a public profile. Whether the profile is public is checked by titles() already.
+            _, body = await self._get("ISteamUserStats/GetPlayerAchievements/v1/", steamid=account.id, appid=title.set_id)
             earned = [Earned(id=a["apiname"], at=from_unix(a.get("unlocktime")))
                       for a in body.get("playerstats", {}).get("achievements") or [] if a.get("achieved")]
         return Fetched(title.name, trophies, earned)

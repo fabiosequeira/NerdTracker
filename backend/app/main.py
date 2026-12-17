@@ -18,6 +18,7 @@ from app.services.trophies.sync import trophy_sync_loop
 from app.utils.fill_anime import fill_animes
 from app.utils.fill_shows import fill_shows
 from app.utils.fill_release_dates import fill_release_dates
+from app.utils.epic_to_steam import epic_to_steam
 
 origins = ["*"]
 
@@ -59,6 +60,7 @@ async def on_startup():
     # done) anything without an owner, i.e. the library from before users existed, becomes yours
     owner = await ensure_owner_account()
     await adopt_unowned_data(owner.id)
+    await epic_to_steam()
     # Start the weekly TMDB sync as a background task
     asyncio.create_task(weekly_tmdb_sync())
     
