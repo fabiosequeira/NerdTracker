@@ -7,6 +7,9 @@
   import ParticleBackground from "$lib/components/ParticleBackground.svelte";
   import MediaCard from "$lib/components/MediaCard.svelte";
   import CatalogCard from "$lib/components/CatalogCard.svelte";
+  import FilterPanel from "$lib/components/FilterPanel.svelte";
+  import { FACETS, applyFilters, pickedCount, toggle, type Facet, type FilterContext, type Picked } from "$lib/filters";
+  import { systems, type GameSystem } from "$lib/games";
   import { apiFetch, fetchList, getCachedList, setCachedList } from "$lib/api";
   import { me } from "$lib/auth";
   import { belongsTo, endpointsFor, tabByKey, visibleTabs, type Endpoint, type LibraryTab } from "$lib/library";
@@ -15,6 +18,7 @@
 
   type SortKey = "release" | "rating" | "title" | "added" | "author" | "runtime";
   type Entry = { item: any; endpoint: Endpoint };
+  type TabFilters = { search: string; picked: Picked };
 
   // The tabs this user kept on in Settings. Fixed while this page is open: the user is loaded before
   // it renders, and coming back from Settings opens it anew.
@@ -95,8 +99,9 @@
 
   function selectTab(tab: LibraryTab) {
     if (tab === activeTab) return;
+    remember();
     activeTab = tab;
-    libraryFilter = "";
+    ({ search: libraryFilter, picked } = perTab[tab.key] ?? { search: "", picked: {} });
     if (!sortAllowed(sortOrder, tab)) sortOrder = "release";
     persist();
     revealActiveTab(true);
@@ -115,11 +120,45 @@
         if (tab) persist();
       } catch { /* storage unavailable */ }
     }
+    try {
+      perTab = JSON.parse(sessionStorage.getItem("nt:filters") ?? "{}") ?? {};
+    } catch { perTab = {}; }
+    ({ search: libraryFilter, picked } = perTab[activeTab.key] ?? { search: "", picked: {} });
+    restored = true;
     revealActiveTab();
+    // game platform names; only fetched when there is a Games tab
+    if (tabs.some((t) => t.key === "games")) return systems.subscribe((s) => (systemList = s));
   });
 
-  // --- Items ----------------------------------------------------------------------------------
+  // --- Search + filters -----------------------------------------------------------------------
+  // Each tab keeps its own, also when you come back from a detail page (sessionStorage).
   let libraryFilter = "";
+  let picked: Picked = {};
+  let perTab: Record<string, TabFilters> = {};
+  let restored = false;
+  let filtersOpen = false;
+  let systemList: GameSystem[] = [];
+
+  function remember() {
+    if (!restored) return;
+    perTab = { ...perTab, [activeTab.key]: { search: libraryFilter, picked } };
+    try { sessionStorage.setItem("nt:filters", JSON.stringify(perTab)); } catch { /* storage unavailable */ }
+  }
+  $: libraryFilter, picked, remember();
+
+  function onToggle(e: CustomEvent<{ facet: Facet; value: string }>) {
+    picked = toggle(picked, e.detail.facet, e.detail.value);
+  }
+  function clearFacet(facet: Facet) {
+    const { [facet.key]: _, ...rest } = picked;
+    picked = rest;
+  }
+  function clearAll() {
+    picked = {};
+    libraryFilter = "";
+  }
+
+  // --- Items ----------------------------------------------------------------------------------
   // Every word must match somewhere ("nolan 2010", "fantasy sanderson"), accents ignored.
   const fold = (v: unknown) => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function haystack(i: any): string {
@@ -177,7 +216,12 @@
   // `sortOrder` / `libraryFilter` / `lists` are passed in explicitly so Svelte tracks them.
   $: entries = entriesFor(activeTab, lists);
   $: sorted = [...entries].sort((a, b) => compare(a.item, b.item, sortOrder));
-  $: visible = filterEntries(sorted, libraryFilter);
+  $: searched = filterEntries(sorted, libraryFilter);
+  $: ctx = { systemLabel: (k: string) => systemList.find((s) => s.key === k)?.label ?? k } satisfies FilterContext;
+  $: facets = FACETS[activeTab.key] ?? [];
+  $: ({ result: visible, views } = applyFilters(searched, facets, picked, ctx));
+  $: activeFilters = views.flatMap((v) => v.options.filter((o) => o.picked).map((o) => ({ facet: v.facet, value: o.value })));
+  $: nPicked = pickedCount(picked);
   $: tabStatus = tabStatusOf(activeTab, status);
   $: counts = Object.fromEntries(tabs.map((t) => [t.key, lists[t.sources[0]] ? entriesFor(t, lists).length : null]));
   $: gamesToSort = (lists.games ?? []).filter((g) => !g.played_on?.length).length; // TEMP(game-migration)
@@ -246,6 +290,19 @@
         enterkeyhint="search"
         class="order-first basis-full sm:basis-auto flex-1 sm:min-w-48 sm:max-w-md bg-gray-800 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 sm:py-1 focus:outline-none focus:ring-2 focus:ring-blue-400"
       />
+      <button
+        type="button"
+        aria-expanded={filtersOpen}
+        aria-controls="library-filters"
+        on:click={() => (filtersOpen = !filtersOpen)}
+        class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 sm:py-1 text-sm font-medium transition-colors
+          {filtersOpen || nPicked ? 'border-blue-400 bg-blue-500/20 text-blue-50' : 'border-gray-700 bg-gray-800 text-gray-200 hover:bg-gray-700'}"
+      >
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h11A1.5 1.5 0 0 1 17 4.5v1.38a1.5 1.5 0 0 1-.44 1.06L12 11.5v4.38a1 1 0 0 1-.55.9l-2 1A1 1 0 0 1 8 16.88V11.5L3.44 6.94A1.5 1.5 0 0 1 3 5.88V4.5Z"/></svg>
+        Filters
+        {#if nPicked}<span class="rounded-full bg-blue-500 px-1.5 text-xs tabular-nums text-white">{nPicked}</span>{/if}
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 transition-transform {filtersOpen ? 'rotate-180' : ''}"><path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg>
+      </button>
     {/if}
     <p class="text-sm text-gray-400 mr-auto" aria-live="polite">
       {#if entries.length}{visible.length}{visible.length !== entries.length ? ` of ${entries.length}` : ""} {activeTab.noun}{/if}
@@ -264,6 +321,30 @@
       </select>
     </div>
   </div>
+
+  {#if entries.length && (filtersOpen || activeFilters.length)}
+    <div class="relative z-10 mb-4 space-y-3 px-3 sm:px-4 md:px-6">
+      {#if filtersOpen}
+        <FilterPanel {views} on:toggle={onToggle} on:clear={(e) => clearFacet(e.detail.facet)} />
+      {/if}
+      {#if activeFilters.length}
+        <div class="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+          {#each activeFilters as f (f.facet.key + f.value)}
+            <button
+              type="button"
+              on:click={() => (picked = toggle(picked, f.facet, f.value))}
+              aria-label="Remove filter {f.facet.label}: {f.value}"
+              class="inline-flex items-center gap-1.5 rounded-full bg-blue-500/20 border border-blue-500/50 pl-2.5 pr-2 py-0.5 text-sm text-blue-50 hover:bg-blue-500/35"
+            >
+              <span class="text-blue-300/80">{f.facet.label}:</span> {f.value}
+              <span aria-hidden="true" class="text-blue-200">×</span>
+            </button>
+          {/each}
+          <button type="button" class="ml-1 text-sm text-gray-400 hover:text-white hover:underline" on:click={() => (picked = {})}>Clear all</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   <!-- TEMP(game-migration) -->
   {#if activeTab.key === "games" && gamesToSort}
@@ -296,8 +377,8 @@
       </p>
     {:else if visible.length === 0}
       <p class="col-span-full text-center text-gray-400 py-10">
-        No {activeTab.noun} match “{libraryFilter.trim()}”.
-        <button type="button" class="text-blue-400 hover:underline" on:click={() => (libraryFilter = "")}>Clear filter</button>
+        No {activeTab.noun} match {libraryFilter.trim() ? `“${libraryFilter.trim()}”` : ""}{libraryFilter.trim() && nPicked ? " with " : ""}{nPicked ? (nPicked === 1 ? "this filter" : "these filters") : ""}.
+        <button type="button" class="text-blue-400 hover:underline" on:click={clearAll}>Clear {libraryFilter.trim() && nPicked ? "search and filters" : nPicked ? "filters" : "search"}</button>
       </p>
     {:else}
       {#each visible as { item, endpoint } (`${endpoint}:${item._id}`)}
