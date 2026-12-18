@@ -19,24 +19,29 @@ from app.models.catalog import utcnow
 from app.models.game import Game, TrophyLink
 from app.models.trophies import Connection, Title, TrophyProgress, TrophySet
 from app.services.igdb import families_of, steam_apps_of
-from app.services.trophies.base import Account, LoginExpired, Service, ServiceError
+from app.services.trophies.base import Account, LoginExpired, Service, ServiceError, Unreachable
 from app.services.trophies.matching import find
+from app.services.trophies.ps4 import PS4
 from app.services.trophies.psn import PSN
 from app.services.trophies.retro import RetroAchievements
 from app.services.trophies.steam import Steam
 
-SERVICES: dict[str, Service] = {s.name: s for s in (Steam(), PSN(), RetroAchievements())}
+SERVICES: dict[str, Service] = {s.name: s for s in (Steam(), PSN(), PS4(), RetroAchievements())}
 
-SYNC_EVERY = timedelta(hours=6)
-RETRY_AFTER = timedelta(minutes=30)
 REFRESH_LIST_AFTER = timedelta(days=30)  # trophy lists and percentages change slowly
 
 running: dict[str, str] = {}  # connection id -> "12 of 80", while a sync runs
 _tasks: set[asyncio.Task] = set()
 
 
+def services_of(system: str) -> list[Service]:
+    """Where a platform's trophies can come from (a PS4: PSN and the console itself)."""
+    return [s for s in SERVICES.values() if system in s.systems]
+
+
 def service_of(system: str) -> Optional[Service]:
-    return next((s for s in SERVICES.values() if system in s.systems), None)
+    """The platform's own service: its trophy lists, ids and name."""
+    return next((s for s in services_of(system) if s.sets == s.name), None)
 
 
 def set_key(service: str, set_id: str) -> str:
@@ -112,25 +117,26 @@ async def link_games(games: Iterable[Game], conn: Connection, account: Account) 
 async def sync_set(conn: Connection, account: Account, link: TrophyLink, *, force: bool = False) -> bool:
     """Returns whether the service had to be asked."""
     service = SERVICES[conn.service]
-    key = set_key(service.name, link.set_id)
+    key = set_key(service.sets, link.set_id)
     title = next((t for t in conn.titles if t.set_id == link.set_id), None)
     activity = title.activity if title else 0
     title = title or Title(set_id=link.set_id, name=link.name, systems=[link.system])
     stored = await TrophySet.find_one(TrophySet.key == key)
-    recent = bool(stored and utcnow() - stored.fetched_at < REFRESH_LIST_AFTER)
+    recent = bool(stored and not stored.partial and utcnow() - stored.fetched_at < REFRESH_LIST_AFTER)
     progress = await TrophyProgress.find_one({"owner_id": conn.owner_id, "key": key, "source": service.name})
     if (not force and recent and progress and progress.activity == activity
             and utcnow() - progress.synced_at < REFRESH_LIST_AFTER):
         return False
 
     got = await service.fetch(account, title, recent)
-    if got.trophies is None and set(got.rarity) - {t.id for t in stored.trophies}:
+    if got.trophies is None and stored and set(got.rarity) - {t.id for t in stored.trophies}:
         got = await service.fetch(account, title, False)  # a DLC added trophies we don't know yet
     sets = _raw_collection(TrophySet)
-    if got.trophies is not None:
+    if got.trophies is not None and not (got.partial and stored and not stored.partial):  # never worse data
         await sets.update_one({"key": key}, {"$set": {
-            "name": got.name, "trophies": [t.model_dump() for t in got.trophies], "fetched_at": utcnow()}}, upsert=True)
-    elif got.rarity:
+            "name": got.name, "trophies": [t.model_dump() for t in got.trophies], "fetched_at": utcnow(),
+            "partial": got.partial}}, upsert=True)
+    elif got.rarity and stored:
         for t in stored.trophies:
             t.rarity = got.rarity.get(t.id, t.rarity)
         await sets.update_one({"key": key}, {"$set": {"trophies": [t.model_dump() for t in stored.trophies]}})
@@ -146,7 +152,7 @@ async def sync_game(game: Game) -> None:
     """Right now, for every connected account this game needs."""
     wanted = defaultdict(list)
     for system in game.played_on:
-        if service := service_of(system):
+        for service in services_of(system):
             wanted[service.name].append(system)
     errors = []
     for name, systems in wanted.items():
@@ -162,6 +168,8 @@ async def sync_game(game: Game) -> None:
                 link = link_for(game, system)
                 if link and link.set_id:
                     await sync_set(conn, account, link, force=True)
+        except Unreachable:  # a console that is off: what it said last time stays
+            continue
         except ServiceError as e:  # the other services still get their turn
             if isinstance(e, LoginExpired):
                 await _update(conn, error=str(e), needs_login=True)
@@ -193,7 +201,7 @@ async def sync_connection(conn: Connection) -> None:
             try:
                 asked = await sync_set(conn, account, link)
                 failed = 0
-            except LoginExpired:
+            except (LoginExpired, Unreachable):
                 raise
             except ServiceError:
                 asked = True
@@ -202,7 +210,9 @@ async def sync_connection(conn: Connection) -> None:
                     raise
             if asked:
                 await asyncio.sleep(service.pause)
-        await _update(conn, last_sync_at=utcnow(), error=None, needs_login=False)
+        await _update(conn, last_sync_at=utcnow(), error=None, needs_login=False, offline_since=None)
+    except Unreachable:
+        await _update(conn, offline_since=conn.offline_since or utcnow(), error=None)
     except ServiceError as e:
         await _update(conn, error=str(e), needs_login=isinstance(e, LoginExpired))
     except Exception as e:  # class name only: the message could contain a key
@@ -218,18 +228,20 @@ def start_sync(conn: Connection) -> None:
     task.add_done_callback(_tasks.discard)
 
 
+def _due(conn: Connection, service: Service) -> bool:
+    now = utcnow()
+    synced = not conn.last_sync_at or now - conn.last_sync_at > timedelta(seconds=service.sync_every)
+    tried = not conn.last_attempt_at or now - conn.last_attempt_at > timedelta(seconds=service.retry_after)
+    return synced and tried
+
+
 async def trophy_sync_loop() -> None:
     await asyncio.sleep(60)
     while True:
         try:
-            now = utcnow()
-            due = await Connection.find({
-                "needs_login": False,
-                "$and": [{"$or": [{"last_sync_at": None}, {"last_sync_at": {"$lt": now - SYNC_EVERY}}]},
-                         {"$or": [{"last_attempt_at": None}, {"last_attempt_at": {"$lt": now - RETRY_AFTER}}]}],
-            }).to_list()
-            for conn in due:
-                await sync_connection(conn)
+            for conn in await Connection.find({"needs_login": False}).to_list():
+                if conn.service in SERVICES and _due(conn, SERVICES[conn.service]):
+                    await sync_connection(conn)
         except Exception as e:
             print(f"🏆 trophy sync loop error: {e.__class__.__name__}")
         await asyncio.sleep(600)

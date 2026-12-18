@@ -13,6 +13,8 @@ export interface Connection {
 		error: string | null;
 		needs_login: boolean;
 		last_sync_at: string | null;
+		/** A console that hasn't answered since then (it's off); null = it answered last time. */
+		offline_since: string | null;
 		/** null = not syncing, "" = starting, "3 of 40" */
 		syncing: string | null;
 	} | null;

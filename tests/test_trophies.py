@@ -30,7 +30,8 @@ def ok(cond, msg):
 
 # --- fake services ----------------------------------------------------------------------------
 calls: list[str] = []
-state = {"psn_activity": "2024-01-02T03:04:05Z", "psn_login": True, "psn_dlc": False, "steam_private": False, "psn_down": False}
+state = {"psn_activity": "2024-01-02T03:04:05Z", "psn_login": True, "psn_dlc": False, "steam_private": False, "psn_down": False,
+         "ps4_on": False, "ps4_users": ["1a2b3c4d"]}
 STEAM_ID, NPSSO = "76561190000000001", "a" * 64
 
 def psn_trophies(full):
@@ -198,6 +199,92 @@ async def main_():
         state["psn_login"] = False; await resync()
         ok((await conn(A, "psn"))["account"]["needs_login"], "expired login reported"); state["psn_login"] = True
         print("C/D. trophies, incremental sync, errors")
+
+        # ================= G. a jailbroken PS4, over GoldHEN's FTP =================
+        import sqlite3, tempfile
+        from datetime import timedelta
+        from app.services.trophies import ps4
+        def console_file():
+            fd, path = tempfile.mkstemp(suffix=".db"); os.close(fd)
+            db = sqlite3.connect(path)
+            db.executescript("""
+                CREATE TABLE tbl_trophy_title (trophy_title_id TEXT, title TEXT, time_last_update TEXT, time_last_unlocked TEXT);
+                CREATE TABLE tbl_trophy_group (trophy_title_id TEXT, groupid INTEGER, title TEXT);
+                CREATE TABLE tbl_trophy_flag (trophy_title_id TEXT, trophyid INTEGER, groupid INTEGER, unlocked INTEGER, time_unlocked TEXT,
+                                              time_unlocked_uc TEXT, grade INTEGER, hidden INTEGER, title TEXT, description TEXT);""")
+            never = "0001-01-01T00:00:00.00Z"
+            db.executemany("INSERT INTO tbl_trophy_title VALUES (?,?,?,?)", [
+                ("NPWR1_00", "The Last of Us Remastered", "2024-05-01T00:00:00.00Z", never), ("NPWR9_00", "Offline Game Trophies", "2024-06-01T00:00:00.00Z", never)])
+            db.executemany("INSERT INTO tbl_trophy_group VALUES (?,?,?)", [("NPWR1_00", 1, "Left Behind"), ("NPWR9_00", 1, "Extra")])
+            db.executemany("INSERT INTO tbl_trophy_flag VALUES (?,?,?,?,?,?,?,?,?,?)", [
+                ("NPWR1_00", 0, -1, 1, "2024-04-01T10:00:00.00Z", "2024-04-01T10:00:00.12Z", 1, 0, "Plat", "All"),
+                ("NPWR1_00", 1, -1, 1, "2019-01-01T10:00:00.00Z", "2019-01-01T10:00:00.12Z", 2, 1, "Gold", "G"),
+                ("NPWR1_00", 2, 1, 0, never, never, 4, 0, "B", "B"),
+                ("NPWR9_00", 0, -1, 1, "2024-06-01T09:00:00.00Z", never, 4, 0, "Started", "Start it"),
+                ("NPWR9_00", 1, -1, 0, never, never, 2, 1, "Secret", "Shh"),
+                ("NPWR9_00", 2, 1, 1, never, "2024-06-02T09:00:00.50Z", 3, 0, "Extra one", "DLC")])
+            db.commit(); db.close()
+            data = open(path, "rb").read(); os.unlink(path)
+            return data
+        def fake_download(where):
+            if not state["ps4_on"]: raise base.Unreachable("off")
+            assert (where.host, where.port, where.user) == ("192.168.1.50", 2121, "1a2b3c4d"), where
+            return console_file()
+        def fake_users(where):
+            if not state["ps4_on"]: raise base.Unreachable("off")
+            return state["ps4_users"]
+        ps4._download, ps4._users = fake_download, fake_users
+        ps4conn = lambda **f: c.post("/connections/ps4", headers=A, json=f)
+        for address in ("8.8.8.8", "127.0.0.1", "ps4.local", "192.168.1.50:99999"):
+            ok((await ps4conn(address=address)).status_code == 400, f"refused address {address}")
+        ok((await ps4conn(address="192.168.1.50", user="nope")).status_code == 400, "bad user folder")
+        r = await ps4conn(address="192.168.1.50")
+        ok(r.status_code == 400 and "user folder" in r.json()["detail"], "off and no user folder: can't find it")
+        r = await ps4conn(address="192.168.1.50", user="1a2b3c4d"); await settle()
+        ok(r.status_code == 200 and r.json()["account"]["offline_since"] and not r.json()["account"]["last_sync_at"], f"can be connected while off {r.text}")
+        state.update(ps4_on=True, ps4_users=["1a2b3c4d", "ffffffff"])
+        ok("several users" in (await ps4conn(address="192.168.1.50")).json()["detail"], "several users: asks which")
+        state["ps4_users"] = ["1a2b3c4d"]
+        r = await ps4conn(address="192.168.1.50:2121"); await settle()
+        a = (await conn(A, "ps4"))["account"]
+        ok(r.status_code == 200 and "1a2b3c4d" in a["name"] and a["games"] == 2 and a["last_sync_at"] and not a["offline_since"], f"found the user, synced {a}")
+        p = (await trophies(tlou)).json()[0]
+        ok(p["service_label"] == "PlayStation Network" and [x["name"] for x in p["trophies"]][:2] == ["T0", "T1"] and p["trophies"][0]["icon"], "PSN's list stays (icons, names)")
+        ok([x["earned"] for x in p["trophies"]][:3] == [True, True, False], "earned on the console or on PSN")
+        ok(p["trophies"][1]["earned_at"] == "2019-01-01T10:00:00Z" and p["trophies"][0]["earned_at"] == "2024-04-01T10:00:00Z", "earliest date wins")
+        off = await game(6, "Offline Game", "ps4")
+        r = await c.post(f"/games/{off}/trophies/sync", headers=A)
+        o = r.json()[0]
+        ok(r.status_code == 200 and o["link"]["set_id"] == "NPWR9_00", f"linked from the console's list {r.text[:300]}")
+        ok([(x["name"], x["grade"], x["group"], x["hidden"], x["earned"], x["icon"]) for x in o["trophies"]] == [
+            ("Started", "bronze", "", False, True, None), ("Secret", "gold", "", True, False, None), ("Extra one", "silver", "Extra", False, True, None)], str(o["trophies"]))
+        ok(o["trophies"][2]["earned_at"] == "2024-06-02T09:00:00.500000Z" or o["trophies"][2]["earned_at"].startswith("2024-06-02T09:00:00"), "console time used when the other is empty")
+        ok((await TrophySet.find_one(TrophySet.key == "psn:NPWR9_00")).partial, "a console-only list is partial")
+        state["ps4_on"] = False
+        await c.post("/connections/ps4/sync", headers=A); await settle()
+        a = (await conn(A, "ps4"))["account"]
+        ok(a["offline_since"] and a["error"] is None and a["last_sync_at"], f"off: no error, last read kept {a}")
+        r = await c.post(f"/games/{off}/trophies/sync", headers=A)  # PSN is asked too, and (here) knows this game
+        ok(r.status_code == 200 and r.json()[0]["trophies"] and [x["earned"] for x in r.json()[0]["trophies"]][0], "refresh while off: no error, what the console said stays")
+        row = await Connection.find_one({"service": "ps4"}); psn_row = await Connection.find_one({"service": "psn"})
+        ok(not sync._due(row, sync.SERVICES["ps4"]), "just tried: not due")
+        ago = sync.utcnow() - timedelta(minutes=10)
+        row.last_attempt_at = row.last_sync_at = psn_row.last_sync_at = psn_row.last_attempt_at = ago
+        ok(sync._due(row, sync.SERVICES["ps4"]) and not sync._due(psn_row, sync.SERVICES["psn"]), "the console is looked at every 10 minutes, PSN every few hours")
+        state["ps4_on"] = True
+        await c.post("/connections/ps4/sync", headers=A); await settle()
+        ok(not (await conn(A, "ps4"))["account"]["offline_since"], "back on")
+        await resync()
+        s9 = await TrophySet.find_one(TrophySet.key == "psn:NPWR9_00")
+        ok(not s9.partial and s9.trophies[0].icon, "PSN replaces a console-only list")
+        await c.post("/connections/ps4/sync", headers=A); await settle()
+        ok(not (await TrophySet.find_one(TrophySet.key == "psn:NPWR9_00")).partial, "and the console doesn't put it back")
+        state["ps4_on"] = False
+        n = await TrophyProgress.find({"source": "ps4"}).count()
+        r = await ps4conn(address="192.168.1.60", user="1a2b3c4d")
+        ok(r.json()["account"]["games"] == 2 and await TrophyProgress.find({"source": "ps4"}).count() == n > 0, "new IP address: same console, nothing lost")
+        await ps4conn(address="192.168.1.50", user="1a2b3c4d")
+        print("G. jailbroken PS4")
 
         # ================= E. manual links =================
         o = (await c.get(f"/games/{odd}/trophies/options?system=ps5", headers=A)).json()

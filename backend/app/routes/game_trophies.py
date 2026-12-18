@@ -15,7 +15,7 @@ from app.models.trophies import Connection, TrophyProgress, TrophySet
 from app.models.user import User
 from app.services.trophies.base import ServiceError
 from app.services.trophies.matching import similarity
-from app.services.trophies.sync import account_of, link_for, save_link, service_of, set_key, sync_game
+from app.services.trophies.sync import SERVICES, account_of, link_for, save_link, service_of, services_of, set_key, sync_game
 
 router = APIRouter(prefix="/games", tags=["trophies"])
 LABELS = {s.key: s.label for s in SYSTEMS}
@@ -28,8 +28,11 @@ async def _section(game: Game, system: str) -> dict:
     if not service:
         return out
     link = link_for(game, system)
-    conn = await Connection.find_one({"owner_id": game.owner_id, "service": service.name})
-    out |= {"service": service.name, "service_label": service.label, "connected": conn is not None,
+    conns = await _connections(game, system)
+    conn = next((c for c in conns if c.service == service.name), None)
+    # only the console connected (no PSN): name that instead
+    label = service.label if conn or not conns else SERVICES[conns[0].service].label
+    out |= {"service": service.name, "service_label": label, "connected": bool(conns),
             "link": link.model_dump() if link else None}
     if not link or not link.set_id:
         return out
@@ -76,15 +79,23 @@ async def sync_trophies(game_id: PydanticObjectId, user: User = Depends(current_
     return await _payload(game)
 
 
+async def _connections(game: Game, system: str) -> list[Connection]:
+    """The user's connected accounts that have this platform's trophies, the platform's own first."""
+    names = [s.name for s in services_of(system)]
+    found = await Connection.find({"owner_id": game.owner_id, "service": {"$in": names}}).to_list()
+    return sorted(found, key=lambda c: names.index(c.service))
+
+
 async def _options(game: Game, system: str):
     service = service_of(system)
     if not service or system not in game.played_on:
         raise HTTPException(422, "This game wasn't played on that platform.")
-    conn = await Connection.find_one({"owner_id": game.owner_id, "service": service.name})
-    if not conn:
+    conns = await _connections(game, system)
+    if not conns:
         raise HTTPException(409, f"Connect your {service.label} account first.")
+    conn = conns[0]
     try:
-        return await service.options(account_of(conn), system, conn.titles)
+        return await SERVICES[conn.service].options(account_of(conn), system, conn.titles)
     except ServiceError as e:
         raise HTTPException(502, str(e))
 

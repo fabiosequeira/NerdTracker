@@ -20,6 +20,10 @@ class LoginExpired(ServiceError):
     """The user has to connect the account again."""
 
 
+class Unreachable(ServiceError):
+    """A device that is often off (a console) didn't answer. Not an error: tried again later."""
+
+
 @dataclass
 class Account:
     id: str
@@ -35,6 +39,8 @@ class Fetched:
     trophies: Optional[list[TrophyInfo]]  # None = keep the known ones
     earned: list[Earned]
     rarity: dict[str, float] = field(default_factory=dict)  # with trophies=None: current percentages
+    # the list lacks things a full source has (icons, percentages): stored only while nothing better is
+    partial: bool = False
 
 
 class Service:
@@ -42,6 +48,18 @@ class Service:
     label: str
     needs_secret = True
     pause = 1.0  # seconds between games during a background sync
+    sync_every = 6 * 3600  # seconds between background syncs
+    retry_after = 30 * 60  # seconds before a failed one is tried again
+    sometimes_offline = False  # a device that is mostly off: may be connected while it doesn't answer
+
+    @property
+    def sets(self) -> str:
+        """Whose trophy lists these are (the key prefix of TrophySet): usually its own."""
+        return self.name
+
+    def same_account(self, old_id: str, new_id: str) -> bool:
+        """Whether a reconnected account is still the same one (else its saved progress goes)."""
+        return old_id == new_id
 
     @property
     def systems(self) -> list[str]:

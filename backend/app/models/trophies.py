@@ -41,6 +41,7 @@ class Connection(Document):
     connected_at: datetime = Field(default_factory=utcnow)
     last_attempt_at: Optional[datetime] = None
     last_sync_at: Optional[datetime] = None
+    offline_since: Optional[datetime] = None  # a console that hasn't answered since then
 
     class Settings:
         name = "connections"
@@ -64,6 +65,7 @@ class TrophySet(Document):
     name: str
     trophies: list[TrophyInfo] = []
     fetched_at: datetime = Field(default_factory=utcnow)
+    partial: bool = False  # from a source without icons / percentages (a console): replaced by a full one
 
     class Settings:
         name = "trophy_sets"

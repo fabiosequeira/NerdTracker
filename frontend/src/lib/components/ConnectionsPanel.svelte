@@ -1,13 +1,19 @@
 <script lang="ts">
-	// Settings: connect Steam / PSN / RetroAchievements so their trophies show up on the games' pages.
+	// Settings: connect Steam / PSN / a jailbroken PS4 / RetroAchievements so their trophies show up on the games' pages.
 	import { onMount } from 'svelte';
 	import { connectAccount, disconnectAccount, listConnections, syncAccount, type Connection } from '$lib/trophies';
 	import { formatTimestamp } from '$lib/media';
 	import { toast } from '$lib/toast';
 
-	const FIELDS: Record<string, { name: string; label: string; secret?: boolean; placeholder?: string }[]> = {
+	type Field = { name: string; label: string; secret?: boolean; placeholder?: string; optional?: boolean; numeric?: boolean };
+	const FIELDS: Record<string, Field[]> = {
 		steam: [{ name: 'profile', label: 'Link to your Steam profile', placeholder: 'https://steamcommunity.com/id/yourname' }],
 		psn: [{ name: 'npsso', label: 'NPSSO code', secret: true }],
+		ps4: [
+			{ name: 'address', label: "PS4's IP address", placeholder: '192.168.1.50', numeric: true },
+			{ name: 'port', label: 'FTP port', placeholder: '2121', optional: true, numeric: true },
+			{ name: 'user', label: 'User folder', placeholder: 'found by itself if the PS4 is on', optional: true }
+		],
 		retroachievements: [
 			{ name: 'username', label: 'Username' },
 			{ name: 'key', label: 'Web API key', secret: true }
@@ -52,9 +58,15 @@
 		busy = true;
 		formError = '';
 		try {
-			await connectAccount(c.service, values);
+			const done = await connectAccount(c.service, values);
 			show(null);
-			toast(`${c.label} connected. Your trophies are being collected.`, 'success', 6000);
+			toast(
+				done.account?.offline_since
+					? `${c.label} saved. The PS4 is off right now: its trophies are read the next time it's on.`
+					: `${c.label} connected. Your trophies are being collected.`,
+				'success',
+				6000
+			);
 			await load();
 		} catch (err) {
 			formError = (err as Error).message;
@@ -93,6 +105,7 @@
 						<p class="text-xs text-gray-400">
 							{c.account.name} · {c.account.games} games ·
 							{#if c.account.syncing != null}<span class="text-blue-300">syncing{c.account.syncing ? ` ${c.account.syncing}` : ''}…</span>
+							{:else if c.account.offline_since}<span title="Tried every 10 minutes">off or unreachable{c.account.last_sync_at ? ` · last read ${formatTimestamp(c.account.last_sync_at)}` : ''}</span>
 							{:else}{c.account.last_sync_at ? `updated ${formatTimestamp(c.account.last_sync_at)}` : 'not updated yet'}{/if}
 						</p>
 					{:else if c.unavailable}<p class="text-xs text-gray-500">{c.unavailable}</p>
@@ -127,6 +140,16 @@
 							This code signs in to your PSN account, so never share it with anyone else. It's used once and not kept;
 							the login it gives is stored encrypted and lasts about two months. Sony has no official way for apps to do this.
 						</p>
+					{:else if c.service === 'ps4'}
+						<ol class="list-inside list-decimal space-y-1 text-gray-400">
+							<li>In GoldHEN's settings, turn on the FTP server.</li>
+							<li>Find the console's IP address under Settings &gt; Network &gt; View Connection Status. Give it a fixed address in your router, so it doesn't change.</li>
+							<li>The user folder is the 8-character name in <code class="text-gray-300">/user/home/</code> on the console. Leave it empty if only one user plays on it.</li>
+						</ol>
+						<p class="text-xs text-gray-400">
+							The NerdTracker server reads the trophies over FTP whenever the PS4 is on (it checks every 10 minutes), so the server has to
+							be on the same network as the console. It can be off now. Connect your PSN account too for trophy icons and the % of players.
+						</p>
 					{:else if c.service === 'retroachievements'}
 						<p class="text-gray-400">
 							Your web API key is on your <a class="text-blue-400 hover:underline" href="https://retroachievements.org/settings" target="_blank" rel="noopener noreferrer">RetroAchievements settings page</a>.
@@ -134,13 +157,14 @@
 					{/if}
 					{#each FIELDS[c.service] ?? [] as f}
 						<label class="block">
-							<span class="mb-1 block text-gray-300">{f.label}</span>
+							<span class="mb-1 block text-gray-300">{f.label}{#if f.optional}<span class="text-gray-500"> (optional)</span>{/if}</span>
 							<input
 								type={f.secret ? 'password' : 'text'}
+								inputmode={f.numeric ? 'decimal' : undefined}
 								value={values[f.name] ?? ''}
 								on:input={(e) => (values[f.name] = e.currentTarget.value)}
 								placeholder={f.placeholder ?? ''}
-								required
+								required={!f.optional}
 								autocomplete="off"
 								autocapitalize="none"
 								spellcheck="false"
