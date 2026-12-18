@@ -72,13 +72,14 @@ class PSN(Service):
             raise LoginExpired(EXPIRED)
         return status, body if isinstance(body, dict) else {}
 
-    async def _pages(self, account: Account, url: str, key: str, **params) -> Optional[list[dict]]:
-        """All rows, or None if it doesn't exist."""
+    async def _pages(self, account: Account, url: str, key: str, missing: tuple[int, ...] = (404,),
+                     **params) -> Optional[list[dict]]:
+        """All rows, or None if it doesn't exist (one of the `missing` statuses)."""
         rows: list[dict] = []
         offset = 0
         while True:
             status, body = await self._get(account, url, offset=offset, **params)
-            if status == 404:
+            if status in missing:
                 return None
             if status != 200:
                 raise ServiceError("PlayStation Network refused to show these trophies.")
@@ -122,7 +123,9 @@ class PSN(Service):
     async def fetch(self, account, title, known):
         service = title.extra or ("trophy2" if title.systems == ["ps5"] else "trophy")
         path = f"npCommunicationIds/{title.set_id}/trophyGroups"
-        mine = await self._pages(account, f"{TROPHIES}/users/me/{path}/all/trophies", "trophies", npServiceName=service) or []
+        # not played on this account (e.g. only on a jailbroken console): nothing earned, the list still loads
+        mine = await self._pages(account, f"{TROPHIES}/users/me/{path}/all/trophies", "trophies",
+                                 missing=(403, 404), npServiceName=service) or []
         earned = [Earned(id=str(t["trophyId"]), at=parse_time(t.get("earnedDateTime"))) for t in mine if t.get("earned")]
         rarity = {str(t["trophyId"]): float(t["trophyEarnedRate"]) for t in mine if t.get("trophyEarnedRate")}
         if known:

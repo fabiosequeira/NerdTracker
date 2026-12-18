@@ -75,6 +75,7 @@ async def fake_json(label, url, *, params=None, headers=None):
             if p["offset"] == 0: return 200, {"nextOffset": 1, "trophyTitles": [{"npCommunicationId": "NPWR1_00", "trophyTitleName": "The Last of Us™ Remastered", "trophyTitlePlatform": "PS4", "npServiceName": "trophy", "lastUpdatedDateTime": state["psn_activity"]}]}
             return 200, {"trophyTitles": [{"npCommunicationId": "NPWR2_00", "trophyTitleName": "Other Game", "trophyTitlePlatform": "PS5", "npServiceName": "trophy2", "lastUpdatedDateTime": "2021-01-01T00:00:00Z"}]}
         if url.endswith("trophyGroups"): return 200, {"trophyGroups": [{"trophyGroupId": "default", "trophyGroupName": "x"}, {"trophyGroupId": "001", "trophyGroupName": "Left Behind"}]}
+        if url.endswith("all/trophies") and "users/me" in url and "NPWR9_00" in url: return 403, {}  # never played on this account
         if url.endswith("all/trophies"): return 200, {"trophies": psn_trophies("users/me" not in url)}
     raise AssertionError(f"unexpected call {url}")
 
@@ -276,7 +277,9 @@ async def main_():
         ok(not (await conn(A, "ps4"))["account"]["offline_since"], "back on")
         await resync()
         s9 = await TrophySet.find_one(TrophySet.key == "psn:NPWR9_00")
-        ok(not s9.partial and s9.trophies[0].icon, "PSN replaces a console-only list")
+        ok(not s9.partial and s9.trophies[0].icon, "PSN replaces a console-only list, also for a game the PSN account never played")
+        o = (await trophies(off)).json()[0]
+        ok(o["trophies"][0]["earned"] and o["trophies"][0]["icon"], "with PSN's icons and the console's progress")
         await c.post("/connections/ps4/sync", headers=A); await settle()
         ok(not (await TrophySet.find_one(TrophySet.key == "psn:NPWR9_00")).partial, "and the console doesn't put it back")
         state["ps4_on"] = False
